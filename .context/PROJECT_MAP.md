@@ -1,23 +1,23 @@
 # Project: contratqualitypartenaire
-_llm_extractor v3.0 · 2026-11-28 11:59 · 12 files · ~5,685 tokens_
+_llm_extractor v3.0 · 2026-11-28 12:29 · 13 files · ~6,470 tokens_
 
 > **How to read:** comments and import/using/package lines are stripped; files marked `[sig]` show signatures only: `{ … }` / `...` = body omitted; `[omitted]` = exists in the project but left out (token budget); `***` = redacted secret.
 
 ## Overview
 **Stack:** Next.js 16, React 19, Three.js, R3F, Tailwind, TypeScript, Framer Motion
-**Files:** java 18, tsx 11, md 4, ts 4, yaml 3, dockerfile 2, js 2, json 2, xml 2, css 1, properties 1
+**Files:** java 21, tsx 11, md 4, ts 4, yaml 3, dockerfile 2, js 2, json 2, xml 2, css 1, properties 1
 **Manifests:**
 - `contratquality-front/package.json` — scripts: dev=`next dev -p 3118` | build=`next build` | start=`next start -p 3118` | lint=`next lint` · deps: @react-three/drei@10.7.8, @react-three/fiber@9.7.0, @types/three@0.186.0, clsx@2.1.1, framer-motion@13.3.0, lucide-react@1.46.0, next@16.3.5, react@19.2.8, react-dom@19.2.8, tailwind-merge@3.7.0, three@0.186.0 · devDeps: @tailwindcss/postcss, @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, tailwindcss, typescript
 
 ### API endpoints
-- **BonusController**: POST /api/v1/bonus/calculate/{period}/{partenaire} (calculateBonus) · POST /api/v1/bonus/calculate-all/{period} (calculateAllBonus)
+- **BonusController**: GET /api/v1/bonus/config (getSavedBonusConfig) · PUT /api/v1/bonus/config (saveBonusConfig) · DELETE /api/v1/bonus/config (resetBonusConfig) · POST /api/v1/bonus/calculate/{period}/{partenaire} (calculateBonus) · POST /api/v1/bonus/calculate-all/{period} (calculateAllBonus)
 - **ExcelController**: GET /api/v1/excel/periods (getAvailablePeriods) · GET /api/v1/excel/report/{period} (getReport) · POST /api/v1/excel/export/{period} (exportPeriodExcel) · GET /api/v1/excel/export/{period} (exportPeriodExcelDefault) · DELETE /api/v1/excel/report/{period} (deleteReport) · POST /api/v1/excel/upload/rang (uploadRangFile) · POST /api/v1/excel/upload/satcli (uploadSatcliFile) · POST /api/v1/excel/upload/plainte (uploadPlainteFile) · POST /api/v1/excel/upload/pto (uploadPtoFile) · POST /api/v1/excel/upload/cadrage (uploadCadrageFile) · POST /api/v1/excel/upload/gemnok (uploadGemNokFile) · POST /api/v1/excel/upload/audit (uploadAuditFile) · POST /api/v1/excel/upload/ree (uploadReeFile) · POST /api/v1/excel/upload/sav (uploadSavFile)
 
 ### Front routes
 - pages: `/`
 
 ### Data models
-MonthlyReport
+BonusParameterSettings, MonthlyReport
 
 ## Structure
 ```
@@ -52,10 +52,11 @@ contratqualitypartenaire/
           controller/
             BonusController.java [sig]
             ExcelController.java [sig]
-          dto/ (5 files omitted)
+          dto/ (6 files omitted)
           entity/
+            BonusParameterSettings.java
             MonthlyReport.java [sig]
-          repository/ (1 files omitted)
+          repository/ (2 files omitted)
           service/
             BonusCalculationService.java [sig]
             KyntusApiService.java [sig]
@@ -155,7 +156,6 @@ import PartnerOverview from "@/components/PartnerOverview";
 import ExportModal from "@/components/ExportModal";
 import InteractiveBackground from "@/components/InteractiveBackground";
 import FadeIn from "@/components/animations/FadeIn";
-import SlideUp from "@/components/animations/SlideUp";
 import { ReportResponse } from "@/types";
 import {
   BarChart3,
@@ -183,6 +183,9 @@ import {
   Calendar,
   Building2,
   Download,
+  Save,
+  Undo2,
+  SlidersHorizontal,
 } from "lucide-react";
 import {
   fetchReport,
@@ -197,10 +200,14 @@ import {
   uploadAuditFile,
   uploadReeFile,
   calculateAllBonuses,
+  fetchSavedBonusConfig,
+  saveBonusConfig,
 } from "@/services/api";
 import { cn } from "@/lib/utils";
 
-export const DEFAULT_TARGETS: Record<string, { min: string; max: string; bMin: string; bMax: string }> = {
+export type TargetItem = { min: string; max: string; bMin: string; bMax: string };
+
+export const DEFAULT_TARGETS: Record<string, TargetItem> = {
   "PLP-A": { min: "94", max: "99", bMin: "-2", bMax: "3" },
   "PLP-B": { min: "92", max: "98", bMin: "-2", bMax: "3" },
   "PLP-C": { min: "91", max: "98", bMin: "-2", bMax: "3" },
@@ -231,7 +238,16 @@ export const DEFAULT_TARGETS: Record<string, { min: string; max: string; bMin: s
   SAV_TNH: { min: "5", max: "2", bMin: "-2", bMax: "1" },
 };
 
+const LOCAL_STORAGE_TARGETS_KEY = "cq_saved_bonus_targets_v1";
+
+const cloneTargets = (src: Record<string, TargetItem>): Record<string, TargetItem> =>
+  Object.fromEntries(Object.entries(src).map(([k, v]) => [k, { ...v }]));
+
 const shiftYearMonth = (ym: string, deltaMonths: number): string => { … };
+
+const valuesDiffer = (a: string | undefined, b: string | undefined): boolean => { … };
+
+const buildBonusPayload = (targetsMap: Record<string, TargetItem>) => ( … );
 
 export default function Home() { … }
 ```
@@ -250,6 +266,8 @@ export const deleteReport = async (period: string) => { … };
 
 export const fetchAvailablePeriods = async (): Promise<string[]> => { … };
 
+const sanitizeXlsxFilename = (rawName: string | null | undefined, period: string): string => { … };
+
 export const exportPeriodExcel = async (
   period: string,
   configPayload?: any
@@ -267,6 +285,30 @@ export const uploadGemNokFile = (file: File, period: string) => uploadGeneric("g
 export const uploadAuditFile = (file: File, period: string) => uploadGeneric("audit", file, period);
 export const uploadReeFile = (file: File, period: string) => uploadGeneric("ree", file, period);
 export const uploadSavFile = (file: File, period: string) => uploadGeneric("sav", file, period);
+
+export interface SavedBonusConfigDTO {
+  customized: boolean;
+  updatedAt?: string | null;
+  targets?: Record<
+    string,
+    {
+      pointMin?: number;
+      pointMax?: number;
+      bonusMin?: number | null;
+      bonusMax?: number | null;
+      point_min?: number;
+      point_max?: number;
+      bonus_min?: number | null;
+      bonus_max?: number | null;
+    }
+  >;
+}
+
+export const fetchSavedBonusConfig = async (): Promise<SavedBonusConfigDTO> => { … };
+
+export const saveBonusConfig = async (configPayload: any): Promise<SavedBonusConfigDTO> => { … };
+
+export const resetSavedBonusConfig = async (): Promise<SavedBonusConfigDTO> => { … };
 
 export const calculateBonus = async (period: string, partner: string, configPayload: any) => { … };
 
@@ -357,6 +399,15 @@ public class BonusController {
     @Autowired
     public BonusController(BonusCalculationService bonusCalculationService) { … }
 
+    @GetMapping("/config")
+    public ResponseEntity<?> getSavedBonusConfig() { … }
+
+    @PutMapping("/config")
+    public ResponseEntity<?> saveBonusConfig(@RequestBody BonusConfigRequest configRequest) { … }
+
+    @DeleteMapping("/config")
+    public ResponseEntity<?> resetBonusConfig() { … }
+
     @PostMapping("/calculate/{period}/{partenaire}")
     public ResponseEntity<?> calculateBonus(
             @PathVariable String period,
@@ -432,6 +483,29 @@ public class ExcelController {
     public ResponseEntity<?> uploadSavFile(@RequestParam("file") MultipartFile file, @RequestParam("period") String period) { … }
 
     private ResponseEntity<?> handleUpload(MultipartFile file, String period, String type) { … }
+}
+```
+
+### patenaire/src/main/java/com/cq/patenaire/entity/BonusParameterSettings.java
+```java
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Entity
+@Table(name = "bonus_parameter_settings")
+public class BonusParameterSettings {
+
+    @Id
+    @JsonProperty("id")
+    private String id = "DEFAULT";
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    @JsonProperty("targets")
+    private Map<String, BonusTargetConfig> targets = new HashMap<>();
+
+    @JsonProperty("updatedAt")
+    private String updatedAt;
 }
 ```
 
@@ -526,9 +600,24 @@ public class MonthlyReport {
 @Service
 public class BonusCalculationService {
 
+    private static final String SETTINGS_ID = "DEFAULT";
+
     private final MonthlyReportRepository repository;
+    private final BonusParameterSettingsRepository settingsRepository;
 
     public BonusCalculationService(MonthlyReportRepository repository) { … }
+
+    @Autowired
+    public BonusCalculationService(
+            MonthlyReportRepository repository,
+            BonusParameterSettingsRepository settingsRepository
+    ) { … }
+
+    public SavedBonusConfigResponse getSavedConfig() { … }
+
+    public SavedBonusConfigResponse saveConfig(BonusConfigRequest config) { … }
+
+    public SavedBonusConfigResponse resetSavedConfig() { … }
 
     public Map<String, BonusResultItem> calculateBonus(String periodId, BonusConfigRequest config) { … }
 
@@ -561,4 +650,4 @@ public class KyntusApiService {
 }
 ```
 ## Not included
-- omitted (budget): 38 files — see `[omitted]` in Structure
+- omitted (budget): 40 files — see `[omitted]` in Structure
