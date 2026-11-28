@@ -39,6 +39,41 @@ export const deleteReport = async (period: string) => {
   return response.json();
 };
 
+export const fetchAvailablePeriods = async (): Promise<string[]> => {
+  const response = await fetch(`${getApiBaseUrl()}/excel/periods`, { cache: "no-store" });
+  if (!response.ok) return [];
+  return response.json();
+};
+
+export const exportPeriodExcel = async (
+  period: string,
+  configPayload?: any
+): Promise<{ blob: Blob; filename: string }> => {
+  let response: Response;
+  try {
+    response = await fetch(`${getApiBaseUrl()}/excel/export/${encodeURIComponent(period)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: configPayload ? JSON.stringify(configPayload) : "{}",
+    });
+  } catch {
+    throw new Error("Impossible de joindre le serveur API pour générer l'export Excel.");
+  }
+
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response, "Échec de la génération de l'export Excel"));
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get("Content-Disposition") || "";
+  let filename = `ContratQualite_Complet_${period}.xlsx`;
+  const match = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+  if (match) {
+    filename = decodeURIComponent(match[1] || match[2] || filename);
+  }
+  return { blob, filename };
+};
+
 const uploadGeneric = async (endpoint: string, file: File, period: string): Promise<ReportResponse[]> => {
   const formData = new FormData();
   formData.append("file", file);

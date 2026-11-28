@@ -31,6 +31,7 @@ import {
   Building2,
   RotateCcw,
   Cpu,
+  FileSpreadsheet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { calculateBonus } from "@/services/api";
@@ -43,6 +44,7 @@ interface IndicatorsTableProps {
   targets: Record<string, any>;
   setTargets: React.Dispatch<React.SetStateAction<Record<string, any>>>;
   onResetTargets?: () => void;
+  onOpenExportModal?: () => void;
 }
 
 export default function IndicatorsTable({
@@ -53,6 +55,7 @@ export default function IndicatorsTable({
   targets,
   setTargets,
   onResetTargets,
+  onOpenExportModal,
 }: IndicatorsTableProps) {
   const [viewMode, setViewMode] = useState<"data" | "bonus">("data");
   const [filterMode, setFilterMode] = useState<"ALL" | "R1" | "R2" | "AUTRES">("ALL");
@@ -291,50 +294,48 @@ export default function IndicatorsTable({
   return (
     <div className="space-y-5">
       {/* BANDEAU SYNTHÈSE PARTENAIRE */}
-      <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xs">
+      <div className="surface-card rounded-3xl p-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="flex items-center gap-4">
             <div className="p-3.5 rounded-2xl bg-slate-900 text-white shadow-sm">
-              {partner === "GLOBAL" ? <Globe2 size={26} /> : <Building2 size={26} />}
+              {partner === "GLOBAL" ? <Globe2 size={24} /> : <Building2 size={24} />}
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
-                  Période {period}
-                </span>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
+                <span className="font-mono font-bold text-slate-800">{period}</span>
                 <span className="text-slate-300">•</span>
-                <span className="text-[11px] font-bold text-slate-500 tabular-nums">
-                  {tnh.denum.toLocaleString("fr-FR")} RDV RACC (R1: {totalDenumR1.toLocaleString("fr-FR")} / R2:{" "}
+                <span className="font-mono tabular-nums">
+                  {tnh.denum.toLocaleString("fr-FR")} RDV RACC (R1: {totalDenumR1.toLocaleString("fr-FR")} · R2:{" "}
                   {totalDenumR2.toLocaleString("fr-FR")})
                 </span>
               </div>
-              <h2 className="text-2xl font-black text-slate-900 tracking-tight mt-0.5">
+              <h2 className="text-2xl font-extrabold text-slate-950 tracking-tight mt-0.5">
                 {partner === "GLOBAL" ? "Rapport Global Consolidé" : partner}
               </h2>
             </div>
           </div>
 
           {/* 3 Mini Scorecards */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 gap-2.5">
             <div
               onClick={() => setCategory("RACC")}
               className={cn(
                 "px-4 py-3 rounded-2xl border cursor-pointer transition-all",
                 category === "RACC"
-                  ? "bg-blue-50/70 border-blue-300"
-                  : "bg-slate-50 border-slate-200/70 hover:border-slate-300"
+                  ? "bg-blue-50/75 border-blue-300 shadow-2xs"
+                  : "bg-slate-50 border-slate-200/80 hover:border-slate-300"
               )}
             >
-              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <Network size={12} className="text-blue-600" /> RACC
               </div>
               <p
                 className={cn(
-                  "text-lg font-black tabular-nums mt-0.5",
+                  "text-lg font-extrabold font-mono tabular-nums mt-0.5",
                   bonusSummary.racc > 0
-                    ? "text-emerald-600"
+                    ? "text-emerald-700"
                     : bonusSummary.racc < 0
-                    ? "text-rose-600"
+                    ? "text-rose-700"
                     : "text-slate-700"
                 )}
               >
@@ -347,20 +348,20 @@ export default function IndicatorsTable({
               className={cn(
                 "px-4 py-3 rounded-2xl border cursor-pointer transition-all",
                 category === "SAV"
-                  ? "bg-violet-50/70 border-violet-300"
-                  : "bg-slate-50 border-slate-200/70 hover:border-slate-300"
+                  ? "bg-indigo-50/75 border-indigo-300 shadow-2xs"
+                  : "bg-slate-50 border-slate-200/80 hover:border-slate-300"
               )}
             >
-              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-500">
-                <Cpu size={12} className="text-violet-600" /> SAV
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <Cpu size={12} className="text-indigo-600" /> SAV
               </div>
               <p
                 className={cn(
-                  "text-lg font-black tabular-nums mt-0.5",
+                  "text-lg font-extrabold font-mono tabular-nums mt-0.5",
                   bonusSummary.sav > 0
-                    ? "text-emerald-600"
+                    ? "text-emerald-700"
                     : bonusSummary.sav < 0
-                    ? "text-rose-600"
+                    ? "text-rose-700"
                     : "text-slate-700"
                 )}
               >
@@ -368,13 +369,13 @@ export default function IndicatorsTable({
               </p>
             </div>
 
-            <div className="px-4 py-3 rounded-2xl bg-slate-900 text-white border border-slate-800">
-              <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-300">
+            <div className="px-4 py-3 rounded-2xl bg-slate-900 text-white border border-slate-800 shadow-xs">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
                 <TrendingUp size={12} className="text-emerald-400" /> Total
               </div>
               <p
                 className={cn(
-                  "text-lg font-black tabular-nums mt-0.5",
+                  "text-lg font-extrabold font-mono tabular-nums mt-0.5",
                   bonusSummary.total > 0
                     ? "text-emerald-400"
                     : bonusSummary.total < 0
@@ -390,16 +391,16 @@ export default function IndicatorsTable({
       </div>
 
       {/* TABLEAU PRINCIPAL : CONTRÔLES + GRILLE */}
-      <div className="w-full bg-white rounded-3xl shadow-xs border border-slate-200/90 overflow-hidden">
+      <div className="w-full surface-card rounded-3xl overflow-hidden">
         {/* BARRE DE NAVIGATION INTERNE */}
-        <div className="px-6 py-4 border-b border-slate-200/80 bg-slate-50/80 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex p-1 bg-white rounded-xl border border-slate-200 shadow-2xs">
+        <div className="px-5 py-3.5 border-b border-slate-200/80 bg-slate-50/85 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex p-1 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
               <button
                 type="button"
                 onClick={() => setCategory("RACC")}
                 className={cn(
-                  "px-5 py-2 rounded-lg text-xs font-black transition-all cursor-pointer",
+                  "px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
                   category === "RACC" ? "bg-blue-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"
                 )}
               >
@@ -409,8 +410,8 @@ export default function IndicatorsTable({
                 type="button"
                 onClick={() => setCategory("SAV")}
                 className={cn(
-                  "px-5 py-2 rounded-lg text-xs font-black transition-all cursor-pointer",
-                  category === "SAV" ? "bg-violet-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"
+                  "px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
+                  category === "SAV" ? "bg-indigo-600 text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"
                 )}
               >
                 Indicateurs SAV (7)
@@ -418,7 +419,7 @@ export default function IndicatorsTable({
             </div>
 
             {category === "RACC" && (
-              <div className="flex p-1 bg-white rounded-xl border border-slate-200 shadow-2xs">
+              <div className="flex p-1 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
                 {[
                   { id: "ALL", label: "Tous" },
                   { id: "R1", label: "Rang 1" },
@@ -430,7 +431,7 @@ export default function IndicatorsTable({
                     type="button"
                     onClick={() => setFilterMode(f.id as any)}
                     className={cn(
-                      "px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer",
+                      "px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer",
                       filterMode === f.id ? "bg-slate-900 text-white" : "text-slate-500 hover:text-slate-800"
                     )}
                   >
@@ -441,12 +442,12 @@ export default function IndicatorsTable({
             )}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {viewMode === "bonus" && onResetTargets && (
               <button
                 type="button"
                 onClick={onResetTargets}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-xs font-extrabold text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-colors cursor-pointer"
                 title="Restaurer les seuils contractuels par défaut"
               >
                 <RotateCcw size={13} />
@@ -454,26 +455,37 @@ export default function IndicatorsTable({
               </button>
             )}
 
-            <div className="flex p-1 bg-white rounded-xl border border-slate-200 shadow-2xs">
+            {onOpenExportModal && (
+              <button
+                type="button"
+                onClick={onOpenExportModal}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+              >
+                <FileSpreadsheet size={14} />
+                <span>Exporter Excel</span>
+              </button>
+            )}
+
+            <div className="flex p-1 bg-white rounded-xl border border-slate-200/90 shadow-2xs">
               <button
                 type="button"
                 onClick={() => setViewMode("data")}
                 className={cn(
-                  "px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer",
+                  "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer",
                   viewMode === "data" ? "bg-slate-900 text-white" : "text-slate-500 hover:text-slate-800"
                 )}
               >
-                <TableProperties size={15} /> Volumes & Taux
+                <TableProperties size={14} /> Volumes &amp; Taux
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("bonus")}
                 className={cn(
-                  "px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 cursor-pointer",
+                  "px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer",
                   viewMode === "bonus" ? "bg-slate-900 text-white" : "text-slate-500 hover:text-slate-800"
                 )}
               >
-                <Activity size={15} /> Grille & Simulation Bonus
+                <Activity size={14} /> Grille Bonus
               </button>
             </div>
           </div>

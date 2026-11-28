@@ -1,14 +1,20 @@
 package com.cq.patenaire.controller;
 
+import com.cq.patenaire.dto.BonusConfigRequest;
 import com.cq.patenaire.entity.MonthlyReport;
+import com.cq.patenaire.service.ExcelExportService;
 import com.cq.patenaire.service.ExcelProcessingService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,19 +22,67 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/excel")
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = "*", exposedHeaders = {"Content-Disposition"})
 public class ExcelController {
 
     private final ExcelProcessingService excelProcessingService;
+    private final ExcelExportService excelExportService;
 
     @Autowired
-    public ExcelController(ExcelProcessingService excelProcessingService) {
+    public ExcelController(ExcelProcessingService excelProcessingService, ExcelExportService excelExportService) {
         this.excelProcessingService = excelProcessingService;
+        this.excelExportService = excelExportService;
+    }
+
+    @GetMapping("/periods")
+    public ResponseEntity<List<String>> getAvailablePeriods() {
+        return ResponseEntity.ok(excelExportService.getAvailablePeriods());
     }
 
     @GetMapping("/report/{period}")
     public ResponseEntity<List<MonthlyReport>> getReport(@PathVariable String period) {
         return ResponseEntity.ok(excelProcessingService.getReportsByPeriod(period));
+    }
+
+    @PostMapping("/export/{period}")
+    public ResponseEntity<?> exportPeriodExcel(
+            @PathVariable String period,
+            @RequestBody(required = false) BonusConfigRequest configRequest
+    ) {
+        return buildExportResponse(period, configRequest);
+    }
+
+    @GetMapping("/export/{period}")
+    public ResponseEntity<?> exportPeriodExcelDefault(@PathVariable String period) {
+        return buildExportResponse(period, null);
+    }
+
+    private ResponseEntity<?> buildExportResponse(String period, BonusConfigRequest configRequest) {
+        try {
+            byte[] xlsxBytes = excelExportService.generatePeriodExport(period, configRequest);
+            String safePeriod = period.replaceAll("[^a-zA-Z0-9_-]", "_");
+            String filename = "ContratQualite_Complet_" + safePeriod + ".xlsx";
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            ));
+            headers.setContentDisposition(
+                    ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build()
+            );
+            headers.setContentLength(xlsxBytes.length);
+
+            return new ResponseEntity<>(xlsxBytes, headers, HttpStatus.OK);
+        } catch (IllegalArgumentException e) {
+            Map<String, String> err = new HashMap<>();
+            err.put("message", e.getMessage());
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(err);
+        } catch (Exception e) {
+            log.error("Erreur lors de l'export Excel pour la période {} : {}", period, e.getMessage(), e);
+            Map<String, String> err = new HashMap<>();
+            err.put("message", "Erreur lors de la génération de l'export Excel : " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(err);
+        }
     }
 
     @DeleteMapping("/report/{period}")

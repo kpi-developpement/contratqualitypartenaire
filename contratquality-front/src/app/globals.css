@@ -1,11 +1,21 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
 :root {
   color-scheme: light;
+  --surface-canvas: #f4f6f9;
+  --surface-card: #ffffff;
+  --surface-subtle: #f8fafc;
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.14);
 }
 
 body {
-  background-color: #f8fafc;
+  background-color: var(--surface-canvas);
   color: #0f172a;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
@@ -15,6 +25,15 @@ body {
 /* Alignement tabulaire précis pour tous les chiffres et pourcentages */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Surface élevée cohérente */
+.surface-card {
+  background-color: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--border-subtle);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 8px 24px -12px rgba(15, 23, 42, 0.07);
 }
 
 /* Masquer les flèches natives sur les champs numériques des seuils */
@@ -27,7 +46,7 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* Scrollbar fine et élégante */
+/* Scrollbar fine et discrète */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -36,9 +55,9 @@ input[type="number"] {
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.38);
   border-radius: 9999px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.55);
+  background: rgba(100, 116, 139, 0.6);
 }

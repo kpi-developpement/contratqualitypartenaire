@@ -152,25 +152,25 @@ export default function FileUpload({
         {!selectedFile ? (
           <div className="mt-4 space-y-3">
             <div>
-              <h4 className="text-[15px] font-black text-slate-900 tracking-tight">{title}</h4>
+              <h4 className="text-[14px] font-extrabold text-slate-900 tracking-tight">{title}</h4>
               <p className="text-xs font-medium text-slate-500 mt-0.5 line-clamp-1">{description}</p>
             </div>
 
             {warningHint ? (
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50/90 border border-amber-200/70 rounded-lg px-2.5 py-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5">
                 <AlertTriangle size={12} className="shrink-0 text-amber-600" />
                 <span className="truncate">{warningHint}</span>
               </div>
             ) : isSynchronized && syncedMetric ? (
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="text-[11px] font-bold text-emerald-700 tabular-nums">{syncedMetric}</span>
+              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100">
+                <span className="text-[11px] font-bold font-mono text-emerald-700 tabular-nums">{syncedMetric}</span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 group-hover:text-blue-600 transition-colors">
                   <RefreshCw size={11} /> Remplacer
                 </span>
               </div>
             ) : (
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                <span className="text-[11px] font-semibold text-slate-400">.xlsx, .xls, .csv</span>
+              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100">
+                <span className="text-[11px] font-medium font-mono text-slate-400">.xlsx · .csv</span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 group-hover:translate-x-0.5 transition-transform">
                   <UploadCloud size={13} /> Importer
                 </span>
@@ -179,14 +179,14 @@ export default function FileUpload({
           </div>
         ) : (
           <div className="mt-3 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="p-2.5 rounded-xl bg-white/90 border border-blue-200/80 flex items-center gap-2.5">
-              <FileText size={18} className="text-blue-600 shrink-0" />
+            <div className="p-2.5 rounded-xl bg-white border border-blue-200/90 flex items-center gap-2.5">
+              <FileText size={17} className="text-blue-600 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-extrabold text-slate-800 truncate" title={selectedFile.name}>
+                <p className="text-xs font-bold text-slate-800 truncate" title={selectedFile.name}>
                   {selectedFile.name}
                 </p>
-                <p className="text-[10px] font-bold text-slate-400 tabular-nums mt-0.5">
-                  {formatFileSize(selectedFile.size)} • Prêt à injecter
+                <p className="text-[10px] font-semibold font-mono text-slate-400 tabular-nums mt-0.5">
+                  {formatFileSize(selectedFile.size)} · Prêt à injecter
                 </p>
               </div>
             </div>
@@ -195,16 +195,16 @@ export default function FileUpload({
               type="button"
               onClick={handleUpload}
               disabled={isUploading}
-              className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl text-xs font-black text-white bg-slate-900 hover:bg-blue-600 disabled:bg-slate-400 transition-all shadow-sm cursor-pointer disabled:cursor-not-allowed"
+              className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-blue-700 disabled:bg-slate-400 transition-all shadow-2xs cursor-pointer disabled:cursor-not-allowed"
             >
               {isUploading ? (
                 <>
-                  <Loader2 size={15} className="animate-spin" />
-                  <span>Analyse & Injection...</span>
+                  <Loader2 size={14} className="animate-spin" />
+                  <span>Analyse &amp; Injection...</span>
                 </>
               ) : (
                 <>
-                  <Zap size={14} className="text-amber-300 fill-amber-300" />
+                  <Zap size={13} className="text-amber-300 fill-amber-300" />
                   <span>Injecter dans {title}</span>
                 </>
               )}

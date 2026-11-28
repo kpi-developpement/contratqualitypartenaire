@@ -1,46 +1,24 @@
 "use client";
 
-import { useEffect } from "react";
-
 export default function InteractiveBackground() {
-  useEffect(() => {
-    let animationFrameId: number;
-    const updateMousePosition = (ev: MouseEvent) => {
-      animationFrameId = requestAnimationFrame(() => {
-        const x = (ev.clientX / window.innerWidth - 0.5) * 48;
-        const y = (ev.clientY / window.innerHeight - 0.5) * 48;
-        document.documentElement.style.setProperty("--mouse-x", `${x}px`);
-        document.documentElement.style.setProperty("--mouse-y", `${y}px`);
-      });
-    };
-    window.addEventListener("mousemove", updateMousePosition, { passive: true });
-    return () => {
-      window.removeEventListener("mousemove", updateMousePosition);
-      cancelAnimationFrame(animationFrameId);
-    };
-  }, []);
-
   return (
-    <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none bg-[#f6f8fc]">
-      {/* Halo ambiant haut-gauche & haut-droite (GPU accelerated, sans filtre blur coûteux) */}
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 z-0 overflow-hidden pointer-events-none bg-[#f4f6f9]"
+    >
+      {/* Subtle architectural top luminance wash — clean depth without visual noise */}
       <div
-        className="absolute -top-[25vw] -left-[15vw] w-[65vw] h-[65vw] bg-[radial-gradient(circle,rgba(37,99,235,0.07)_0%,transparent_65%)] will-change-transform"
-        style={{ transform: "translate3d(var(--mouse-x, 0), var(--mouse-y, 0), 0)" }}
-      />
-      <div
-        className="absolute -top-[20vw] -right-[15vw] w-[55vw] h-[55vw] bg-[radial-gradient(circle,rgba(124,58,237,0.06)_0%,transparent_65%)] will-change-transform"
-        style={{ transform: "translate3d(calc(var(--mouse-x, 0) * -1), calc(var(--mouse-y, 0) * -1), 0)" }}
-      />
-
-      {/* Grille architecturale subtile */}
-      <div
-        className="absolute inset-0 opacity-[0.4]"
+        className="absolute inset-x-0 top-0 h-[420px]"
         style={{
-          backgroundImage:
-            "linear-gradient(to right, rgba(226,232,240,0.55) 1px, transparent 1px), linear-gradient(to bottom, rgba(226,232,240,0.55) 1px, transparent 1px)",
-          backgroundSize: "48px 48px",
-          maskImage: "radial-gradient(ellipse 85% 65% at 50% 15%, #000 35%, transparent 100%)",
-          WebkitMaskImage: "radial-gradient(ellipse 85% 65% at 50% 15%, #000 35%, transparent 100%)",
+          background:
+            "radial-gradient(ellipse 80% 60% at 50% -10%, rgba(15, 23, 42, 0.045) 0%, rgba(37, 99, 235, 0.03) 42%, transparent 80%)",
+        }}
+      />
+      <div
+        className="absolute bottom-0 right-0 w-[45vw] h-[45vw]"
+        style={{
+          background:
+            "radial-gradient(circle at 100% 100%, rgba(16, 185, 129, 0.035) 0%, transparent 65%)",
         }}
       />
     </div>
