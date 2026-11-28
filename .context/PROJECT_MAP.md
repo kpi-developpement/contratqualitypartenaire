@@ -1,17 +1,17 @@
 # Project: contratqualitypartenaire
-_llm_extractor v3.0 · 2026-11-28 12:34 · 25 files · ~8,330 tokens_
+_llm_extractor v3.0 · 2026-11-28 11:59 · 12 files · ~5,685 tokens_
 
 > **How to read:** comments and import/using/package lines are stripped; files marked `[sig]` show signatures only: `{ … }` / `...` = body omitted; `[omitted]` = exists in the project but left out (token budget); `***` = redacted secret.
 
 ## Overview
 **Stack:** Next.js 16, React 19, Three.js, R3F, Tailwind, TypeScript, Framer Motion
-**Files:** java 16, tsx 10, md 4, ts 4, yaml 3, dockerfile 2, js 2, json 2, xml 2, css 1, properties 1
+**Files:** java 18, tsx 11, md 4, ts 4, yaml 3, dockerfile 2, js 2, json 2, xml 2, css 1, properties 1
 **Manifests:**
 - `contratquality-front/package.json` — scripts: dev=`next dev -p 3118` | build=`next build` | start=`next start -p 3118` | lint=`next lint` · deps: @react-three/drei@10.7.8, @react-three/fiber@9.7.0, @types/three@0.186.0, clsx@2.1.1, framer-motion@13.3.0, lucide-react@1.46.0, next@16.3.5, react@19.2.8, react-dom@19.2.8, tailwind-merge@3.7.0, three@0.186.0 · devDeps: @tailwindcss/postcss, @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, tailwindcss, typescript
 
 ### API endpoints
 - **BonusController**: POST /api/v1/bonus/calculate/{period}/{partenaire} (calculateBonus) · POST /api/v1/bonus/calculate-all/{period} (calculateAllBonus)
-- **ExcelController**: GET /api/v1/excel/report/{period} (getReport) · DELETE /api/v1/excel/report/{period} (deleteReport) · POST /api/v1/excel/upload/rang (uploadRangFile) · POST /api/v1/excel/upload/satcli (uploadSatcliFile) · POST /api/v1/excel/upload/plainte (uploadPlainteFile) · POST /api/v1/excel/upload/pto (uploadPtoFile) · POST /api/v1/excel/upload/cadrage (uploadCadrageFile) · POST /api/v1/excel/upload/gemnok (uploadGemNokFile) · POST /api/v1/excel/upload/audit (uploadAuditFile) · POST /api/v1/excel/upload/ree (uploadReeFile) · POST /api/v1/excel/upload/sav (uploadSavFile)
+- **ExcelController**: GET /api/v1/excel/periods (getAvailablePeriods) · GET /api/v1/excel/report/{period} (getReport) · POST /api/v1/excel/export/{period} (exportPeriodExcel) · GET /api/v1/excel/export/{period} (exportPeriodExcelDefault) · DELETE /api/v1/excel/report/{period} (deleteReport) · POST /api/v1/excel/upload/rang (uploadRangFile) · POST /api/v1/excel/upload/satcli (uploadSatcliFile) · POST /api/v1/excel/upload/plainte (uploadPlainteFile) · POST /api/v1/excel/upload/pto (uploadPtoFile) · POST /api/v1/excel/upload/cadrage (uploadCadrageFile) · POST /api/v1/excel/upload/gemnok (uploadGemNokFile) · POST /api/v1/excel/upload/audit (uploadAuditFile) · POST /api/v1/excel/upload/ree (uploadReeFile) · POST /api/v1/excel/upload/sav (uploadSavFile)
 
 ### Front routes
 - pages: `/`
@@ -29,26 +29,21 @@ contratqualitypartenaire/
         layout.tsx [sig]
         page.tsx [sig]
         globals.css [omitted]
-      components/ (8 files omitted)
-      lib/
-        utils.ts
+      components/ (9 files omitted)
+      lib/ (1 files omitted)
       services/
         api.ts [sig]
       types/
         index.ts
     README.md
-    eslint.config.mjs
-    next.config.ts
-    postcss.config.mjs
-    … +5 files omitted
+    … +8 files omitted
   patenaire/
     patenaire/
       src/
         main/
           java/com/cq/patenaire/
             PatenaireApplication.java
-          resources/
-            application.properties
+          resources/ (1 files omitted)
         test/java/com/cq/patenaire/ (1 files omitted)
       pom.xml [omitted]
     src/
@@ -57,24 +52,18 @@ contratqualitypartenaire/
           controller/
             BonusController.java [sig]
             ExcelController.java [sig]
-          dto/
-            BonusConfigRequest.java
-            BonusResultItem.java
-            BonusTargetConfig.java
-            IndicatorResult.java [sig]
-            ReportResponse.java
+          dto/ (5 files omitted)
           entity/
             MonthlyReport.java [sig]
-          repository/
-            MonthlyReportRepository.java
+          repository/ (1 files omitted)
           service/
             BonusCalculationService.java [sig]
-            ExcelProcessingService.java [sig]
             KyntusApiService.java [sig]
+            ExcelExportService.java [omitted]
+            ExcelProcessingService.java [omitted]
           PatenaireApplication.java
-        resources/
-          application.yml
-      test/java/com/cq/patenaire/service/ (1 files omitted)
+        resources/ (1 files omitted)
+      test/java/com/cq/patenaire/service/ (2 files omitted)
     Dockerfile [omitted]
     pom.xml [omitted]
   AGENTS.md [omitted]
@@ -123,73 +112,35 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 ````
 
-### contratquality-front/eslint.config.mjs
-```js
-import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
-
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
-  globalIgnores([
-    ".next/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-  ]),
-]);
-
-export default eslintConfig;
-```
-
-### contratquality-front/next.config.ts
-```ts
-import type { NextConfig } from "next";
-
-const nextConfig: NextConfig = {
-  output: "standalone",
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-};
-
-export default nextConfig;
-```
-
-### contratquality-front/postcss.config.mjs
-```js
-const config = {
-  plugins: {
-    "@tailwindcss/postcss": {},
-  },
-};
-
-export default config;
-```
-
 ### contratquality-front/src/app/layout.tsx · signatures only
 ```tsx
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-sans",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-mono",
   subsets: ["latin"],
+  weight: ["500", "600", "700"],
 });
 
 export const metadata: Metadata = {
   title: "ContratQualité Partenaire | Pilotage KPI & Bonus FTTH",
-  description: "Plateforme de pilotage qualité, injection des sources RACC & SAV et simulation des bonus partenaires.",
+  description:
+    "Plateforme de pilotage qualité, injection des sources RACC & SAV, simulation des bonus partenaires et export Excel consolidé.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) { … }
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) { … }
 ```
 
 ### contratquality-front/src/app/page.tsx · signatures only
@@ -201,6 +152,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import FileUpload from "@/components/FileUpload";
 import IndicatorsTable from "@/components/IndicatorsTable";
 import PartnerOverview from "@/components/PartnerOverview";
+import ExportModal from "@/components/ExportModal";
 import InteractiveBackground from "@/components/InteractiveBackground";
 import FadeIn from "@/components/animations/FadeIn";
 import SlideUp from "@/components/animations/SlideUp";
@@ -223,12 +175,14 @@ import {
   ArrowLeft,
   DatabaseZap,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Check,
   X,
   Globe2,
   Calendar,
-  Sparkles,
   Building2,
+  Download,
 } from "lucide-react";
 import {
   fetchReport,
@@ -277,17 +231,9 @@ export const DEFAULT_TARGETS: Record<string, { min: string; max: string; bMin: s
   SAV_TNH: { min: "5", max: "2", bMin: "-2", bMax: "1" },
 };
 
+const shiftYearMonth = (ym: string, deltaMonths: number): string => { … };
+
 export default function Home() { … }
-```
-
-### contratquality-front/src/lib/utils.ts
-```ts
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
 ```
 
 ### contratquality-front/src/services/api.ts · signatures only
@@ -301,6 +247,13 @@ const extractErrorMessage = async (response: Response, fallback: string): Promis
 export const fetchReport = async (period: string): Promise<ReportResponse[]> => { … };
 
 export const deleteReport = async (period: string) => { … };
+
+export const fetchAvailablePeriods = async (): Promise<string[]> => { … };
+
+export const exportPeriodExcel = async (
+  period: string,
+  configPayload?: any
+): Promise<{ … }> => { … };
 
 const uploadGeneric = async (endpoint: string, file: File, period: string): Promise<ReportResponse[]> => { … };
 
@@ -379,11 +332,6 @@ public class PatenaireApplication {
 }
 ```
 
-### patenaire/patenaire/src/main/resources/application.properties
-```properties
-spring.application.name=patenaire
-```
-
 ### patenaire/src/main/java/com/cq/patenaire/PatenaireApplication.java
 ```java
 @SpringBootApplication
@@ -427,16 +375,31 @@ public class BonusController {
 @Slf4j
 @RestController
 @RequestMapping("/api/v1/excel")
-@CrossOrigin(origins = "*")
+@CrossOrigin(origins = "*", exposedHeaders = {"Content-Disposition"})
 public class ExcelController {
 
     private final ExcelProcessingService excelProcessingService;
+    private final ExcelExportService excelExportService;
 
     @Autowired
-    public ExcelController(ExcelProcessingService excelProcessingService) { … }
+    public ExcelController(ExcelProcessingService excelProcessingService, ExcelExportService excelExportService) { … }
+
+    @GetMapping("/periods")
+    public ResponseEntity<List<String>> getAvailablePeriods() { … }
 
     @GetMapping("/report/{period}")
     public ResponseEntity<List<MonthlyReport>> getReport(@PathVariable String period) { … }
+
+    @PostMapping("/export/{period}")
+    public ResponseEntity<?> exportPeriodExcel(
+            @PathVariable String period,
+            @RequestBody(required = false) BonusConfigRequest configRequest
+    ) { … }
+
+    @GetMapping("/export/{period}")
+    public ResponseEntity<?> exportPeriodExcelDefault(@PathVariable String period) { … }
+
+    private ResponseEntity<?> buildExportResponse(String period, BonusConfigRequest configRequest) { … }
 
     @DeleteMapping("/report/{period}")
     public ResponseEntity<?> deleteReport(@PathVariable String period) { … }
@@ -469,100 +432,6 @@ public class ExcelController {
     public ResponseEntity<?> uploadSavFile(@RequestParam("file") MultipartFile file, @RequestParam("period") String period) { … }
 
     private ResponseEntity<?> handleUpload(MultipartFile file, String period, String type) { … }
-}
-```
-
-### patenaire/src/main/java/com/cq/patenaire/dto/BonusConfigRequest.java
-```java
-@Data
-public class BonusConfigRequest {
-
-    @JsonProperty("bonusMin")
-    private double bonusMin;
-
-    @JsonProperty("bonusMax")
-    private double bonusMax;
-
-    @JsonProperty("facteurG29")
-    private double facteurG29;
-
-    @JsonProperty("facteurG44")
-    private double facteurG44;
-
-    @JsonProperty("facteurG45")
-    private double facteurG45;
-
-    @JsonProperty("facteurG46")
-    private double facteurG46;
-
-    private Map<String, BonusTargetConfig> targets;
-}
-```
-
-### patenaire/src/main/java/com/cq/patenaire/dto/BonusResultItem.java
-```java
-@Data
-@AllArgsConstructor
-public class BonusResultItem {
-
-    @JsonProperty("indicatorId")
-    private String indicatorId;
-
-    @JsonProperty("resultat")
-    private double resultat;
-
-    @JsonProperty("pdm")
-    private double pdm;
-
-    @JsonProperty("bonusCalcule")
-    private double bonusCalcule;
-}
-```
-
-### patenaire/src/main/java/com/cq/patenaire/dto/BonusTargetConfig.java
-```java
-@Data
-public class BonusTargetConfig {
-
-    @JsonProperty("pointMin")
-    private double pointMin;
-
-    @JsonProperty("pointMax")
-    private double pointMax;
-
-    @JsonProperty("bonusMin")
-    private Double bonusMin;
-
-    @JsonProperty("bonusMax")
-    private Double bonusMax;
-}
-```
-
-### patenaire/src/main/java/com/cq/patenaire/dto/IndicatorResult.java · signatures only
-```java
-@Data
-@NoArgsConstructor
-@AllArgsConstructor
-public class IndicatorResult implements Serializable {
-    private int num;
-    private int denum;
-    private double resultat;
-
-    public void calculateResult() { … }
-}
-```
-
-### patenaire/src/main/java/com/cq/patenaire/dto/ReportResponse.java
-```java
-@Data
-public class ReportResponse {
-
-    private Map<String, Map<String, IndicatorResult>> perfRang1;
-    private Map<String, IndicatorResult> perfRang2;
-    private IndicatorResult tnh;
-
-    private IndicatorResult satcliOk;
-    private IndicatorResult satcliNok;
 }
 ```
 
@@ -651,14 +520,6 @@ public class MonthlyReport {
 }
 ```
 
-### patenaire/src/main/java/com/cq/patenaire/repository/MonthlyReportRepository.java
-```java
-@Repository
-public interface MonthlyReportRepository extends JpaRepository<MonthlyReport, String> {
-    List<MonthlyReport> findByPeriod(String period);
-}
-```
-
 ### patenaire/src/main/java/com/cq/patenaire/service/BonusCalculationService.java · signatures only
 ```java
 @Slf4j
@@ -683,151 +544,6 @@ public class BonusCalculationService {
 }
 ```
 
-### patenaire/src/main/java/com/cq/patenaire/service/ExcelProcessingService.java · signatures only
-```java
-@Slf4j
-@Service
-public class ExcelProcessingService {
-
-    static {
-        ZipSecureFile.setMinInflateRatio(0.0);
-        IOUtils.setByteArrayMaxOverride(Integer.MAX_VALUE);
-    }
-
-    private static final Pattern ZONE_EXPLICIT_PATTERN = Pattern.compile("(?i)\\bZONE[\\s_:-]*([ABC])\\b");
-    private static final Pattern ZONE_LETTER_PATTERN = Pattern.compile("(?i)\\b([ABC])\\b");
-    private static final Set<String> INVALID_TECH_VALUES = Set.of(
-            "", "#n/a", "n/a", "na", "null", "none", "undefined", "#ref!", "#value!", "#name?", "-"
-    );
-
-    private final MonthlyReportRepository repository;
-    private final KyntusApiService kyntusApiService;
-
-    public ExcelProcessingService(MonthlyReportRepository repository, KyntusApiService kyntusApiService) { … }
-
-    public List<MonthlyReport> getReportsByPeriod(String period) { … }
-
-    @Transactional
-    public void deleteReportsByPeriod(String period) { … }
-
-    private Map<String, MonthlyReport> loadAllReportsForPeriod(String period) { … }
-
-    private List<MonthlyReport> saveAndReturn(Map<String, MonthlyReport> reports) { … }
-
-    private String extractPartner(RecordRow row, Map<String, String> allPartners) { … }
-
-    private static boolean isValidTechValue(String s) { … }
-
-    public List<MonthlyReport> processRangFile(MultipartFile file, String period) throws Exception { … }
-
-    public List<MonthlyReport> processSatcliFile(MultipartFile file, String period) throws Exception { … }
-
-    public List<MonthlyReport> processPlainteFile(MultipartFile file, String period) throws Exception { … }
-
-    public List<MonthlyReport> processPtoFile(MultipartFile file, String period) throws Exception { … }
-
-    public List<MonthlyReport> processCadrageFile(MultipartFile file, String period) throws Exception { … }
-
-    public List<MonthlyReport> processGemNokFile(MultipartFile file, String period) throws Exception { … }
-
-    public List<MonthlyReport> processSavFile(MultipartFile file, String period) throws Exception { … }
-
-    public List<MonthlyReport> processAuditFile(MultipartFile file, String period) throws Exception { … }
-
-    public List<MonthlyReport> processReeFile(MultipartFile file, String period) throws Exception { … }
-
-    private List<MonthlyReport> processPercentileFile(MultipartFile file, String period, String type) throws Exception { … }
-
-    private void updatePtoCadrage(String valRaw, MonthlyReport report, String type) { … }
-
-    private void updateGemNok(String tvcRaw, String flgGemRaw, String statutCrRaw, MonthlyReport report) { … }
-
-    private void updateSavRow(RecordRow row, MonthlyReport report) { … }
-
-    private void extractAndComputeRowRang(String zoneStatutRaw, String rangRdvRaw, String statutCrRaw, String motfKoRaw, MonthlyReport report) { … }
-
-    private String extractZoneFromStatut(String zoneStatutRaw) { … }
-
-    private void extractAndComputeRowSatcli(String statutCrRaw, String valrNotGlblRaw, MonthlyReport report) { … }
-
-    private double calculate90thPercentile(List<Double> values) { … }
-
-    private void calculateFinalResults(MonthlyReport report) { … }
-
-    private interface RecordProcessor {
-        void process(RecordRow row);
-    }
-
-    private void processGenericFile(MultipartFile file, boolean allMatchingSheets, String expectedCompactCol, RecordProcessor processor) throws Exception { … }
-
-    private void processXlsxStreaming(File file, boolean allMatchingSheets, String expectedCompactCol, RecordProcessor processor) throws Exception { … }
-
-    private static class StopSheetEarlyException extends RuntimeException {
-        @Serial
-        private static final long serialVersionUID = 1L;
-    }
-
-    private boolean parseSingleXlsxSheet(
-            InputStream sheetStream,
-            StylesTable styles,
-            ReadOnlySharedStringsTable strings,
-            DataFormatter formatter,
-            String expectedCompactCol,
-            boolean acceptEvenWithoutExpectedCol,
-            RecordProcessor processor
-    ) throws Exception { … }
-
-    private void processLegacyXls(File file, boolean allMatchingSheets, String expectedCompactCol, RecordProcessor processor) throws Exception { … }
-
-    private void processCsvTolerant(Path csvPath, String expectedCompactCol, RecordProcessor processor) throws Exception { … }
-
-    private Charset detectCharset(Path path) throws IOException { … }
-
-    private char detectCsvDelimiter(Path path, Charset charset) throws IOException { … }
-
-    private List<String> readNextCsvRow(Reader reader, char delimiter) throws IOException { … }
-
-    private static final class HeaderIndex {
-        private final Map<String, List<Integer>> cleanMap = new LinkedHashMap<>();
-        private final Map<String, List<Integer>> compactMap = new LinkedHashMap<>();
-        private final List<Integer> techCandidateCols = new ArrayList<>();
-
-        HeaderIndex(List<String> rawHeaders) { … }
-
-        boolean hasCompactOrContains(String compactTargetsPipeSeparated) { … }
-    }
-
-    private static final class RecordRow {
-        private final HeaderIndex headerIndex;
-        private final List<String> values;
-
-        RecordRow(HeaderIndex headerIndex, List<String> values) { … }
-
-        boolean isBlank() { … }
-
-        String getExact(String... names) { … }
-
-        String getContains(String... fragments) { … }
-
-        List<String> getTechCandidates() { … }
-
-        private String firstNonEmpty(List<Integer> indices) { … }
-    }
-
-    private static String cleanHeaderName(String header) { … }
-
-    private static String compactKey(String header) { … }
-
-    private static boolean isBlankStr(String s) { … }
-
-    private static Double parseOptionalDouble(String raw) { … }
-
-    private static int parseColIndex(String cellRef, int fallbackNextCol) { … }
-
-    private static String getCellValueAsString(Cell cell) { … }
-}
-```
-
 ### patenaire/src/main/java/com/cq/patenaire/service/KyntusApiService.java · signatures only
 ```java
 @Slf4j
@@ -844,51 +560,5 @@ public class KyntusApiService {
     public Map<String, String> getAllPartners() { … }
 }
 ```
-
-### patenaire/src/main/resources/application.yml
-```yaml
-server:
-  port: ${SERVER_PORT:6355}
-  tomcat:
-    max-swallow-size: -1
-    max-http-form-post-size: 500MB
-
-spring:
-  application:
-    name: contratquality-partenaire
-
-  datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/cqpartenaire_db}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres}
-    password: ${SPRING_DATASOURCE_PASSWORD:password}
-    driver-class-name: org.postgresql.Driver
-
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: false
-    properties:
-      hibernate:
-        format_sql: false
-        dialect: org.hibernate.dialect.PostgreSQLDialect
-        jdbc.batch_size: 400
-        order_inserts: true
-        order_updates: true
-        jdbc.batch_versioned_data: true
-
-  servlet:
-    multipart:
-      enabled: true
-      max-file-size: 500MB
-      max-request-size: 500MB
-
-  jackson:
-    property-naming-strategy: SNAKE_CASE
-
-kyntus:
-  php-api:
-    base-url: ${KYNTUS_PHP_API_BASE_URL:https://bytel.kyntus.fr}
-    sync-key: ${KYNTUS_PHP_API_SYNC_KEY:KYNTUS_SUPER_SECRET_SYNC_KEY_2026_!@#}
-```
 ## Not included
-- omitted (budget): 22 files — see `[omitted]` in Structure
+- omitted (budget): 38 files — see `[omitted]` in Structure
