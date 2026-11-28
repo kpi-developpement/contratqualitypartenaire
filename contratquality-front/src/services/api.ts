@@ -45,6 +45,24 @@ export const fetchAvailablePeriods = async (): Promise<string[]> => {
   return response.json();
 };
 
+const sanitizeXlsxFilename = (rawName: string | null | undefined, period: string): string => {
+  const safePeriod = period.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const fallback = `ContratQualite_Complet_${safePeriod}.xlsx`;
+  if (!rawName) return fallback;
+
+  const trimmed = rawName.trim().replace(/^["']|["']$/g, "");
+  // Reject RFC-2047 Q-encoded strings like =?UTF-8?Q?...?=
+  if (!trimmed || trimmed.startsWith("=?") || trimmed.includes("?=")) {
+    return fallback;
+  }
+
+  const cleaned = trimmed.replace(/[<>:"/\\|?*\x00-\x1F]/g, "_");
+  if (!cleaned.toLowerCase().endsWith(".xlsx")) {
+    return `${cleaned.replace(/\.xlsx_.*$/i, "")}.xlsx`;
+  }
+  return cleaned;
+};
+
 export const exportPeriodExcel = async (
   period: string,
   configPayload?: any
@@ -64,13 +82,29 @@ export const exportPeriodExcel = async (
     throw new Error(await extractErrorMessage(response, "Échec de la génération de l'export Excel"));
   }
 
-  const blob = await response.blob();
+  const arrayBuffer = await response.arrayBuffer();
+  const blob = new Blob([arrayBuffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+
   const disposition = response.headers.get("Content-Disposition") || "";
-  let filename = `ContratQualite_Complet_${period}.xlsx`;
-  const match = disposition.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
-  if (match) {
-    filename = decodeURIComponent(match[1] || match[2] || filename);
+  let candidate: string | null = null;
+
+  const utf8StarMatch = disposition.match(/filename\*\s*=\s*UTF-8''([^;\r\n]+)/i);
+  if (utf8StarMatch?.[1]) {
+    try {
+      candidate = decodeURIComponent(utf8StarMatch[1].trim());
+    } catch {
+      candidate = utf8StarMatch[1].trim();
+    }
+  } else {
+    const plainMatch = disposition.match(/filename\s*=\s*"?([^";\r\n]+)"?/i);
+    if (plainMatch?.[1]) {
+      candidate = plainMatch[1].trim();
+    }
   }
+
+  const filename = sanitizeXlsxFilename(candidate, period);
   return { blob, filename };
 };
 
@@ -113,8 +147,48 @@ export const uploadReeFile = (file: File, period: string) => uploadGeneric("ree"
 export const uploadSavFile = (file: File, period: string) => uploadGeneric("sav", file, period);
 
 // =====================================
-// BONUS CALCULATOR
+// BONUS CALCULATOR & SAVED PARAMETERS
 // =====================================
+export interface SavedBonusConfigDTO {
+  customized: boolean;
+  updatedAt?: string | null;
+  targets?: Record<
+    string,
+    {
+      pointMin?: number;
+      pointMax?: number;
+      bonusMin?: number | null;
+      bonusMax?: number | null;
+      point_min?: number;
+      point_max?: number;
+      bonus_min?: number | null;
+      bonus_max?: number | null;
+    }
+  >;
+}
+
+export const fetchSavedBonusConfig = async (): Promise<SavedBonusConfigDTO> => {
+  const response = await fetch(`${getApiBaseUrl()}/bonus/config`, { cache: "no-store" });
+  if (!response.ok) return { customized: false };
+  return response.json();
+};
+
+export const saveBonusConfig = async (configPayload: any): Promise<SavedBonusConfigDTO> => {
+  const response = await fetch(`${getApiBaseUrl()}/bonus/config`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(configPayload),
+  });
+  if (!response.ok) throw new Error(await extractErrorMessage(response, "Erreur lors de la sauvegarde des paramètres"));
+  return response.json();
+};
+
+export const resetSavedBonusConfig = async (): Promise<SavedBonusConfigDTO> => {
+  const response = await fetch(`${getApiBaseUrl()}/bonus/config`, { method: "DELETE" });
+  if (!response.ok) throw new Error(await extractErrorMessage(response, "Erreur de réinitialisation des paramètres"));
+  return response.json();
+};
+
 export const calculateBonus = async (period: string, partner: string, configPayload: any) => {
   const response = await fetch(`${getApiBaseUrl()}/bonus/calculate/${encodeURIComponent(period)}/${encodeURIComponent(partner)}`, {
     method: "POST",

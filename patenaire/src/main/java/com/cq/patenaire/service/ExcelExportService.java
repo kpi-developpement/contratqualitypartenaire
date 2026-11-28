@@ -406,7 +406,8 @@ public class ExcelExportService {
             rowIdx++;
         }
 
-        // Freeze Partner column + top 4 rows
+        // AutoFilter & Freeze Partner column + top 4 rows
+        sheet.setAutoFilter(new CellRangeAddress(3, Math.max(3, rowIdx - 1), 0, totalCols - 1));
         sheet.createFreezePane(1, 4);
 
         // Column widths
@@ -792,6 +793,11 @@ public class ExcelExportService {
         putTarget(t, "REE", 7, 2, -2.0, 2.0);
         putTarget(t, "SAV_TNH", 5, 2, -2.0, 1.0);
         def.setTargets(t);
+
+        var saved = bonusCalculationService.getSavedConfig();
+        if (saved != null && saved.isCustomized() && saved.getTargets() != null && !saved.getTargets().isEmpty()) {
+            t.putAll(saved.getTargets());
+        }
         return def;
     }
 

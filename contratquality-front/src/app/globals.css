@@ -7,11 +7,9 @@
 
 :root {
   color-scheme: light;
-  --surface-canvas: #f4f6f9;
-  --surface-card: #ffffff;
-  --surface-subtle: #f8fafc;
-  --border-subtle: rgba(15, 23, 42, 0.08);
-  --border-strong: rgba(15, 23, 42, 0.14);
+  --surface-canvas: #f1f5fb;
+  --surface-card: rgba(255, 255, 255, 0.86);
+  --border-subtle: rgba(15, 23, 42, 0.085);
 }
 
 body {
@@ -27,13 +25,91 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Surface élevée cohérente */
+/* Surface glassmorphique élevée avec reflet interne subtil */
 .surface-card {
-  background-color: rgba(255, 255, 255, 0.96);
+  background-color: var(--surface-card);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--border-subtle);
   box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.85),
     0 1px 2px rgba(15, 23, 42, 0.03),
-    0 8px 24px -12px rgba(15, 23, 42, 0.07);
+    0 12px 32px -12px rgba(15, 23, 42, 0.08);
+  transition:
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Spotlight interactif piloté par la souris sur les cartes */
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+}
+.spotlight-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms ease;
+  background: radial-gradient(
+    340px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(37, 99, 235, 0.085),
+    rgba(16, 185, 129, 0.03) 45%,
+    transparent 75%
+  );
+}
+.spotlight-card:hover::after {
+  opacity: 1;
+}
+
+/* Effet de brillance spéculaire au survol des boutons principaux */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.btn-sheen::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -110%;
+  width: 65%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  transition: left 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.btn-sheen:hover::before {
+  left: 145%;
+}
+
+/* Shimmer doux sur les barres de progression */
+@keyframes shimmerSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+.progress-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.progress-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: shimmerSlide 2.6s infinite ease-in-out;
 }
 
 /* Masquer les flèches natives sur les champs numériques des seuils */

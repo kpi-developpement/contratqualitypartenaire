@@ -6,7 +6,6 @@ import com.cq.patenaire.service.ExcelExportService;
 import com.cq.patenaire.service.ExcelProcessingService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -14,7 +13,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,9 +65,8 @@ public class ExcelController {
             headers.setContentType(MediaType.parseMediaType(
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             ));
-            headers.setContentDisposition(
-                    ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build()
-            );
+            headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"");
+            headers.setCacheControl("no-cache, no-store, must-revalidate");
             headers.setContentLength(xlsxBytes.length);
 
             return new ResponseEntity<>(xlsxBytes, headers, HttpStatus.OK);

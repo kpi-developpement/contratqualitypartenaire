@@ -4,23 +4,78 @@ import com.cq.patenaire.dto.BonusConfigRequest;
 import com.cq.patenaire.dto.BonusResultItem;
 import com.cq.patenaire.dto.BonusTargetConfig;
 import com.cq.patenaire.dto.IndicatorResult;
+import com.cq.patenaire.dto.SavedBonusConfigResponse;
+import com.cq.patenaire.entity.BonusParameterSettings;
 import com.cq.patenaire.entity.MonthlyReport;
+import com.cq.patenaire.repository.BonusParameterSettingsRepository;
 import com.cq.patenaire.repository.MonthlyReportRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Slf4j
 @Service
 public class BonusCalculationService {
 
+    private static final String SETTINGS_ID = "DEFAULT";
+
     private final MonthlyReportRepository repository;
+    private final BonusParameterSettingsRepository settingsRepository;
 
     public BonusCalculationService(MonthlyReportRepository repository) {
+        this(repository, null);
+    }
+
+    @Autowired
+    public BonusCalculationService(
+            MonthlyReportRepository repository,
+            BonusParameterSettingsRepository settingsRepository
+    ) {
         this.repository = repository;
+        this.settingsRepository = settingsRepository;
+    }
+
+    public SavedBonusConfigResponse getSavedConfig() {
+        if (settingsRepository == null) {
+            return new SavedBonusConfigResponse(false, null, Collections.emptyMap());
+        }
+        Optional<BonusParameterSettings> opt = settingsRepository.findById(SETTINGS_ID);
+        if (opt.isPresent() && opt.get().getTargets() != null && !opt.get().getTargets().isEmpty()) {
+            BonusParameterSettings entity = opt.get();
+            return new SavedBonusConfigResponse(true, entity.getUpdatedAt(), entity.getTargets());
+        }
+        return new SavedBonusConfigResponse(false, null, Collections.emptyMap());
+    }
+
+    public SavedBonusConfigResponse saveConfig(BonusConfigRequest config) {
+        if (settingsRepository == null) {
+            throw new IllegalStateException("Repository des paramètres non initialisé.");
+        }
+        if (config == null || config.getTargets() == null || config.getTargets().isEmpty()) {
+            throw new IllegalArgumentException("Les paramètres à enregistrer sont vides.");
+        }
+        String now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
+        BonusParameterSettings entity = settingsRepository.findById(SETTINGS_ID)
+                .orElseGet(() -> new BonusParameterSettings(SETTINGS_ID, new HashMap<>(), now));
+        entity.setTargets(new HashMap<>(config.getTargets()));
+        entity.setUpdatedAt(now);
+        settingsRepository.save(entity);
+        return new SavedBonusConfigResponse(true, now, entity.getTargets());
+    }
+
+    public SavedBonusConfigResponse resetSavedConfig() {
+        if (settingsRepository != null && settingsRepository.existsById(SETTINGS_ID)) {
+            settingsRepository.deleteById(SETTINGS_ID);
+        }
+        return new SavedBonusConfigResponse(false, null, Collections.emptyMap());
     }
 
     public Map<String, BonusResultItem> calculateBonus(String periodId, BonusConfigRequest config) {

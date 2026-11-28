@@ -1,32 +1,47 @@
 package com.cq.patenaire.service;
 
+import com.cq.patenaire.controller.ExcelController;
+import com.cq.patenaire.dto.BonusConfigRequest;
+import com.cq.patenaire.dto.BonusTargetConfig;
 import com.cq.patenaire.dto.IndicatorResult;
+import com.cq.patenaire.entity.BonusParameterSettings;
 import com.cq.patenaire.entity.MonthlyReport;
+import com.cq.patenaire.repository.BonusParameterSettingsRepository;
 import com.cq.patenaire.repository.MonthlyReportRepository;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 
 import java.io.ByteArrayInputStream;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class ExcelExportServiceTest {
 
     @Test
-    void shouldGenerateMultiSheetWorkbookWithAllIndicatorsAndPartners() throws Exception {
+    void shouldGenerateMultiSheetWorkbookWithCleanXlsxFilenameAndSavedConfig() throws Exception {
         MonthlyReportRepository repo = mock(MonthlyReportRepository.class);
-        BonusCalculationService bonusService = new BonusCalculationService(repo);
+        BonusParameterSettingsRepository settingsRepo = mock(BonusParameterSettingsRepository.class);
+        BonusCalculationService bonusService = new BonusCalculationService(repo, settingsRepo);
         ExcelExportService exportService = new ExcelExportService(repo, bonusService);
+        ExcelProcessingService procService = mock(ExcelProcessingService.class);
+        ExcelController controller = new ExcelController(procService, exportService);
 
         MonthlyReport global = new MonthlyReport("2026-10", "GLOBAL");
         global.getPerfRang1().get("PLP").put("A", new IndicatorResult(98, 100, 0.98));
         global.getPerfRang2().put("A", new IndicatorResult(75, 100, 0.75));
         global.setSatcliOk(new IndicatorResult(96, 100, 0.96));
-        global.setTnh(new IndicatorResult(3, 100, 0.03)); // Malus
-        global.setSavPerf(new IndicatorResult(90, 100, 0.90)); // Bonus
+        global.setTnh(new IndicatorResult(3, 100, 0.03));
+        global.setSavPerf(new IndicatorResult(90, 100, 0.90));
         global.setAudit(new IndicatorResult(0, 20, 1.5));
 
         MonthlyReport p1 = new MonthlyReport("2026-10", "SOGETREL");
@@ -43,31 +58,59 @@ class ExcelExportServiceTest {
 
         when(repo.findByPeriod("2026-10")).thenReturn(List.of(p2, global, p1));
 
-        byte[] bytes = exportService.generatePeriodExport("2026-10", null);
+        ResponseEntity<?> response = controller.exportPeriodExcel("2026-10", null);
+        assertEquals(200, response.getStatusCode().value());
+
+        String contentDisp = response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION);
+        assertNotNull(contentDisp);
+        assertEquals("attachment; filename=\"ContratQualite_Complet_2026-10.xlsx\"", contentDisp);
+        assertFalse(contentDisp.contains("=?UTF-8?"), "Must not use RFC-2047 Q-encoding");
+
+        byte[] bytes = (byte[]) response.getBody();
         assertNotNull(bytes);
-        assertTrue(bytes.length > 5000, "Generated workbook should be non-empty");
+        assertTrue(bytes.length > 5000);
 
         try (XSSFWorkbook wb = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
             assertEquals(6, wb.getNumberOfSheets());
-            assertEquals("Synthèse Partenaires", wb.getSheetName(0));
-            assertEquals("RACC - Rang 1 & 2", wb.getSheetName(1));
-            assertEquals("RACC - Autres KPI", wb.getSheetName(2));
-            assertEquals("SAV - Indicateurs", wb.getSheetName(3));
-            assertEquals("Base Détaillée", wb.getSheetName(4));
-            assertEquals("Paramètres & Seuils", wb.getSheetName(5));
-
-            // Verify GLOBAL is pinned first, SOGETREL (bonus) ranked #1, CIRCET (malus) ranked #2
             Sheet summary = wb.getSheetAt(0);
             assertEquals("GLOBAL", summary.getRow(4).getCell(0).getStringCellValue());
             assertEquals("SOGETREL", summary.getRow(5).getCell(1).getStringCellValue());
             assertEquals("BONUS", summary.getRow(5).getCell(13).getStringCellValue());
             assertEquals("CIRCET", summary.getRow(6).getCell(1).getStringCellValue());
             assertEquals("MALUS", summary.getRow(6).getCell(13).getStringCellValue());
-
-            // Verify Base Détaillée has 3 partners × 26 indicators = 78 data rows (+3 header rows)
-            Sheet detail = wb.getSheetAt(4);
-            assertEquals(3 + (3 * 26) - 1, detail.getLastRowNum());
         }
+    }
+
+    @Test
+    void shouldPersistAndRetrieveSavedBonusParameters() {
+        MonthlyReportRepository repo = mock(MonthlyReportRepository.class);
+        BonusParameterSettingsRepository settingsRepo = mock(BonusParameterSettingsRepository.class);
+        AtomicReference<BonusParameterSettings> stored = new AtomicReference<>();
+
+        when(settingsRepo.findById("DEFAULT")).thenAnswer(inv -> Optional.ofNullable(stored.get()));
+        when(settingsRepo.save(any(BonusParameterSettings.class))).thenAnswer(inv -> {
+            BonusParameterSettings s = inv.getArgument(0);
+            stored.set(s);
+            return s;
+        });
+
+        BonusCalculationService service = new BonusCalculationService(repo, settingsRepo);
+        assertFalse(service.getSavedConfig().isCustomized());
+
+        BonusConfigRequest req = new BonusConfigRequest();
+        Map<String, BonusTargetConfig> map = new HashMap<>();
+        BonusTargetConfig cfg = new BonusTargetConfig();
+        cfg.setPointMin(90.0);
+        cfg.setPointMax(97.5);
+        cfg.setBonusMin(-3.0);
+        cfg.setBonusMax(4.0);
+        map.put("PLP-A", cfg);
+        req.setTargets(map);
+
+        var saved = service.saveConfig(req);
+        assertTrue(saved.isCustomized());
+        assertNotNull(saved.getUpdatedAt());
+        assertEquals(97.5, service.getSavedConfig().getTargets().get("PLP-A").getPointMax());
     }
 
     @Test

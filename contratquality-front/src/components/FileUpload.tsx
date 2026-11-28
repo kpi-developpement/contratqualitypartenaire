@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef } from "react";
+import { motion } from "framer-motion";
 import { Loader2, CheckCircle2, X, Zap, UploadCloud, RefreshCw, AlertTriangle, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -67,17 +68,28 @@ export default function FileUpload({
     }
   };
 
+  const handleCardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--spot-x", `${e.clientX - rect.left}px`);
+    e.currentTarget.style.setProperty("--spot-y", `${e.clientY - rect.top}px`);
+  };
+
   return (
-    <div className="w-full h-full">
+    <motion.div
+      whileHover={{ y: -4 }}
+      transition={{ type: "spring", stiffness: 380, damping: 26 }}
+      className="w-full h-full"
+    >
       <div
+        onMouseMove={handleCardMouseMove}
         className={cn(
-          "relative group flex flex-col justify-between w-full h-full min-h-[215px] p-5 rounded-2xl transition-all duration-300 border overflow-hidden",
+          "spotlight-card relative group flex flex-col justify-between w-full h-full min-h-[212px] p-5 rounded-2xl transition-all duration-300 border backdrop-blur-md",
           selectedFile
-            ? "bg-blue-50/60 border-blue-400 shadow-[0_8px_24px_-8px_rgba(37,99,235,0.2)]"
+            ? "bg-blue-50/80 border-blue-400 shadow-[0_14px_30px_-10px_rgba(37,99,235,0.22)]"
             : isSynchronized || justUploaded
-            ? "bg-white border-emerald-200/90 hover:border-emerald-400 shadow-xs hover:shadow-md cursor-pointer"
-            : "bg-white border-slate-200/80 hover:border-blue-300 shadow-xs hover:shadow-md hover:-translate-y-0.5 cursor-pointer",
-          isDragging && "border-blue-500 bg-blue-50 ring-4 ring-blue-500/10 scale-[1.01]"
+            ? "bg-white/90 border-emerald-200/95 hover:border-emerald-400 shadow-xs hover:shadow-[0_16px_34px_-12px_rgba(16,185,129,0.2)] cursor-pointer"
+            : "bg-white/85 border-slate-200/85 hover:border-blue-400/90 shadow-xs hover:shadow-[0_16px_34px_-12px_rgba(37,99,235,0.16)] cursor-pointer",
+          isDragging && "border-blue-500 bg-blue-50/90 ring-4 ring-blue-500/15 scale-[1.02]"
         )}
         onDragOver={(e) => {
           e.preventDefault();
@@ -93,12 +105,19 @@ export default function FileUpload({
         }}
         onClick={() => !selectedFile && !isUploading && fileInputRef.current?.click()}
       >
-        {/* Barre de progression animée pendant l'injection */}
-        {isUploading && (
-          <div className="absolute top-0 left-0 right-0 h-1 bg-blue-100 overflow-hidden">
-            <div className="h-full w-1/2 bg-gradient-to-r from-blue-500 via-indigo-500 to-blue-500 animate-pulse rounded-full" />
-          </div>
-        )}
+        {/* Top status accent line */}
+        <div
+          className={cn(
+            "absolute inset-x-0 top-0 h-[2.5px] transition-opacity duration-300",
+            isUploading
+              ? "bg-blue-500 opacity-100 progress-shimmer"
+              : isSynchronized || justUploaded
+              ? "bg-emerald-500 opacity-90"
+              : selectedFile
+              ? "bg-blue-500 opacity-100"
+              : "bg-blue-500 opacity-0 group-hover:opacity-100"
+          )}
+        />
 
         <input
           type="file"
@@ -109,22 +128,22 @@ export default function FileUpload({
         />
 
         {/* En-tête de carte : Icône + Statut */}
-        <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start justify-between gap-2 relative z-10">
           <div
             className={cn(
-              "p-3 rounded-xl border transition-all duration-300",
+              "p-3 rounded-xl border transition-all duration-300 transform-gpu group-hover:scale-110 group-hover:-rotate-3",
               selectedFile
                 ? "bg-white border-blue-200 text-blue-600 shadow-xs"
                 : isSynchronized || justUploaded
-                ? "bg-emerald-50/80 border-emerald-200/80 text-emerald-600"
-                : "bg-slate-50 border-slate-200/60 text-slate-600 group-hover:bg-blue-50 group-hover:border-blue-200 group-hover:text-blue-600"
+                ? "bg-emerald-50/90 border-emerald-200/90 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600"
+                : "bg-slate-50 border-slate-200/70 text-slate-600 group-hover:bg-blue-600 group-hover:border-blue-600 group-hover:text-white group-hover:shadow-sm"
             )}
           >
             {icon}
           </div>
 
           {!selectedFile && (isSynchronized || justUploaded) ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
               <CheckCircle2 size={12} className="text-emerald-600" />
               {justUploaded ? "Injecté" : "Sync"}
             </span>
@@ -140,7 +159,7 @@ export default function FileUpload({
                 setSelectedFile(null);
                 if (fileInputRef.current) fileInputRef.current.value = "";
               }}
-              className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition-colors"
+              className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-400 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition-colors cursor-pointer"
               title="Retirer le fichier"
             >
               <X size={14} strokeWidth={2.5} />
@@ -150,9 +169,11 @@ export default function FileUpload({
 
         {/* Corps de carte */}
         {!selectedFile ? (
-          <div className="mt-4 space-y-3">
+          <div className="mt-4 space-y-3 relative z-10">
             <div>
-              <h4 className="text-[14px] font-extrabold text-slate-900 tracking-tight">{title}</h4>
+              <h4 className="text-[14px] font-extrabold text-slate-900 tracking-tight group-hover:text-blue-700 transition-colors">
+                {title}
+              </h4>
               <p className="text-xs font-medium text-slate-500 mt-0.5 line-clamp-1">{description}</p>
             </div>
 
@@ -162,24 +183,24 @@ export default function FileUpload({
                 <span className="truncate">{warningHint}</span>
               </div>
             ) : isSynchronized && syncedMetric ? (
-              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100/90">
                 <span className="text-[11px] font-bold font-mono text-emerald-700 tabular-nums">{syncedMetric}</span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-400 group-hover:text-blue-600 transition-colors">
-                  <RefreshCw size={11} /> Remplacer
+                  <RefreshCw size={11} className="group-hover:rotate-180 transition-transform duration-500" /> Remplacer
                 </span>
               </div>
             ) : (
-              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100/90">
                 <span className="text-[11px] font-medium font-mono text-slate-400">.xlsx · .csv</span>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 group-hover:translate-x-0.5 transition-transform">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 group-hover:translate-x-1 transition-transform">
                   <UploadCloud size={13} /> Importer
                 </span>
               </div>
             )}
           </div>
         ) : (
-          <div className="mt-3 space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="p-2.5 rounded-xl bg-white border border-blue-200/90 flex items-center gap-2.5">
+          <div className="mt-3 space-y-3 relative z-10" onClick={(e) => e.stopPropagation()}>
+            <div className="p-2.5 rounded-xl bg-white border border-blue-200/90 flex items-center gap-2.5 shadow-2xs">
               <FileText size={17} className="text-blue-600 shrink-0" />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-slate-800 truncate" title={selectedFile.name}>
@@ -195,7 +216,7 @@ export default function FileUpload({
               type="button"
               onClick={handleUpload}
               disabled={isUploading}
-              className="flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-blue-700 disabled:bg-slate-400 transition-all shadow-2xs cursor-pointer disabled:cursor-not-allowed"
+              className="btn-sheen flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-slate-900 hover:bg-blue-700 active:scale-[0.98] disabled:bg-slate-400 transition-all shadow-xs cursor-pointer disabled:cursor-not-allowed"
             >
               {isUploading ? (
                 <>
@@ -212,6 +233,6 @@ export default function FileUpload({
           </div>
         )}
       </div>
-    </div>
+    </motion.div>
   );
 }

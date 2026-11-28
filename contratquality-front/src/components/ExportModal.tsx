@@ -281,7 +281,7 @@ export default function ExportModal({
                 <div>
                   <p className="text-xs font-extrabold text-slate-800">Barème Bonus / Malus appliqué</p>
                   <p className="text-[11px] font-medium text-slate-500 mt-0.5">
-                    Choisissez les seuils utilisés pour calculer les colonnes Bonus &amp; Malus
+                    Utiliser vos paramètres sauvegardés/actifs ou les valeurs d&apos;usine
                   </p>
                 </div>
                 <div className="flex p-1 bg-white rounded-xl border border-slate-200 shrink-0 self-start sm:self-center">
@@ -290,20 +290,20 @@ export default function ExportModal({
                     onClick={() => setUseCustomTargets(true)}
                     className={cn(
                       "px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer",
-                      useCustomTargets ? "bg-slate-900 text-white" : "text-slate-500 hover:text-slate-900"
+                      useCustomTargets ? "bg-slate-900 text-white shadow-2xs" : "text-slate-500 hover:text-slate-900"
                     )}
                   >
-                    Seuils actifs
+                    Paramètres sauvegardés
                   </button>
                   <button
                     type="button"
                     onClick={() => setUseCustomTargets(false)}
                     className={cn(
                       "px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer",
-                      !useCustomTargets ? "bg-slate-900 text-white" : "text-slate-500 hover:text-slate-900"
+                      !useCustomTargets ? "bg-slate-900 text-white shadow-2xs" : "text-slate-500 hover:text-slate-900"
                     )}
                   >
-                    Contractuels
+                    Valeurs d&apos;usine
                   </button>
                 </div>
               </div>
