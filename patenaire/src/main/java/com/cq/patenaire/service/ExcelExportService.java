@@ -754,7 +754,7 @@ public class ExcelExportService {
         };
     }
 
-    private BonusConfigRequest ensureConfig(BonusConfigRequest req) {
+    BonusConfigRequest ensureConfig(BonusConfigRequest req) {
         if (req != null && req.getTargets() != null && !req.getTargets().isEmpty()) {
             return req;
         }

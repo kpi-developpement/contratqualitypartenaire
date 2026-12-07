@@ -16,9 +16,20 @@ import {
   BarChart3,
   Wrench,
   Network,
+  Users,
+  GitBranch,
+  Info,
 } from "lucide-react";
-import { fetchAvailablePeriods, exportPeriodExcel } from "@/services/api";
+import {
+  fetchAvailablePeriods,
+  fetchPeriodExportMeta,
+  exportPeriodExcel,
+  exportPeriodKynExcel,
+  PeriodExportMeta,
+} from "@/services/api";
 import { cn } from "@/lib/utils";
+
+type ExportType = "PARTNER_SUMMARY" | "PARTNER_KYN_MATRIX";
 
 interface ExportModalProps {
   isOpen: boolean;
@@ -29,7 +40,7 @@ interface ExportModalProps {
   onExportSuccess?: (period: string, filename: string) => void;
 }
 
-const SHEETS_PREVIEW = [
+const SUMMARY_SHEETS_PREVIEW = [
   {
     name: "Synthèse Partenaires",
     desc: "Classement, volumes, Bonus (+), Malus (-) & Net global",
@@ -52,7 +63,7 @@ const SHEETS_PREVIEW = [
     name: "SAV - Indicateurs",
     desc: "7 KPI SAV (CR OK, Sécu, Audit, SATCLI, CCR, REE, TNH)",
     icon: Wrench,
-    accent: "text-indigo-700 bg-indigo-50 border-indigo-200/80",
+    accent: "text-teal-700 bg-teal-50 border-teal-200/80",
   },
   {
     name: "Base Détaillée",
@@ -65,6 +76,21 @@ const SHEETS_PREVIEW = [
     desc: "Barème contractuel Min/Max & formules appliquées",
     icon: SlidersHorizontal,
     accent: "text-amber-700 bg-amber-50 border-amber-200/80",
+  },
+];
+
+const KYN_SHEETS_PREVIEW = [
+  {
+    name: "Feuille 1 : RACC (19 KPI)",
+    desc: "Vertical : TOTAL → Partenaire → KYN pliables · Horizontal : B. TOT. + SATCLI, Plainte, GEM, TNH, Cadrage, PTO, Rang 1 & Rang 2 (Num, Dénum, Résultat, Bonus)",
+    icon: Network,
+    accent: "text-blue-700 bg-blue-50 border-blue-200/80",
+  },
+  {
+    name: "Feuille 2 : SAV (7 KPI)",
+    desc: "Vertical : TOTAL → Partenaire → KYN pliables · Horizontal : B. TOT. + CR OK, Sécurisation, Audit 90e, SATCLI SAV, CCR, REE 90e, TNH SAV (Num, Dénum, Résultat, Bonus)",
+    icon: Wrench,
+    accent: "text-teal-700 bg-teal-50 border-teal-200/80",
   },
 ];
 
@@ -87,8 +113,10 @@ export default function ExportModal({
   defaultTargets,
   onExportSuccess,
 }: ExportModalProps) {
+  const [exportType, setExportType] = useState<ExportType>("PARTNER_KYN_MATRIX");
   const [selectedPeriod, setSelectedPeriod] = useState(currentPeriod);
   const [availablePeriods, setAvailablePeriods] = useState<string[]>([]);
+  const [periodMeta, setPeriodMeta] = useState<PeriodExportMeta | null>(null);
   const [loadingPeriods, setLoadingPeriods] = useState(false);
   const [useCustomTargets, setUseCustomTargets] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
@@ -107,6 +135,17 @@ export default function ExportModal({
         .finally(() => setLoadingPeriods(false));
     }
   }, [isOpen, currentPeriod]);
+
+  useEffect(() => {
+    if (!isOpen || !selectedPeriod) return;
+    let cancelled = false;
+    fetchPeriodExportMeta(selectedPeriod).then((meta) => {
+      if (!cancelled) setPeriodMeta(meta);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, selectedPeriod]);
 
   const buildPayload = (src: Record<string, { min: string; max: string; bMin: string; bMax: string }>) => ({
     bonusMin: -2,
@@ -139,7 +178,10 @@ export default function ExportModal({
 
     try {
       const payload = buildPayload(useCustomTargets ? targets : defaultTargets);
-      const { blob, filename } = await exportPeriodExcel(selectedPeriod, payload);
+      const { blob, filename } =
+        exportType === "PARTNER_KYN_MATRIX"
+          ? await exportPeriodKynExcel(selectedPeriod, payload)
+          : await exportPeriodExcel(selectedPeriod, payload);
 
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -161,6 +203,11 @@ export default function ExportModal({
       setIsExporting(false);
     }
   };
+
+  const targetFilename =
+    exportType === "PARTNER_KYN_MATRIX"
+      ? `ContratQualite_Partenaires_KYN_${selectedPeriod}.xlsx`
+      : `ContratQualite_Complet_${selectedPeriod}.xlsx`;
 
   return (
     <AnimatePresence>
@@ -186,7 +233,7 @@ export default function ExportModal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.97 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="relative z-10 w-full max-w-2xl bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_70px_-18px_rgba(15,23,42,0.28)] overflow-hidden"
+            className="relative z-10 w-full max-w-2xl bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_70px_-18px_rgba(15,23,42,0.3)] overflow-hidden"
           >
             {/* Header */}
             <div className="px-6 py-5 bg-slate-900 text-white flex items-start justify-between gap-4">
@@ -196,10 +243,10 @@ export default function ExportModal({
                 </div>
                 <div>
                   <h2 id="export-modal-title" className="text-lg font-extrabold tracking-tight leading-snug">
-                    Export Excel Complet par Période
+                    Centre d&apos;Export Excel par Période
                   </h2>
                   <p className="text-xs text-slate-300 font-medium mt-0.5">
-                    Tous les partenaires • 26 indicateurs • Num, Dénum, Résultat, Bonus &amp; Malus
+                    Choisissez le format adapté : Synthèse Partenaires (6 onglets) ou Matrice Partenaires &amp; KYN (2 feuilles)
                   </p>
                 </div>
               </div>
@@ -215,19 +262,104 @@ export default function ExportModal({
 
             {/* Body */}
             <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto custom-scrollbar">
+              {/* 2-Card Export Format Selector */}
+              <div className="space-y-2.5">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
+                  1. Format du classeur Excel
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Mode A: New Partner + KYN 2-sheet Matrix */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportType("PARTNER_KYN_MATRIX");
+                      setExportError(null);
+                    }}
+                    className={cn(
+                      "relative text-left p-4 rounded-2xl border-2 transition-all cursor-pointer group",
+                      exportType === "PARTNER_KYN_MATRIX"
+                        ? "border-blue-600 bg-blue-50/55 shadow-[0_10px_24px_-12px_rgba(37,99,235,0.35)]"
+                        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div
+                        className={cn(
+                          "p-2 rounded-xl border transition-colors",
+                          exportType === "PARTNER_KYN_MATRIX"
+                            ? "bg-blue-600 text-white border-blue-600"
+                            : "bg-slate-100 text-slate-600 border-slate-200"
+                        )}
+                      >
+                        <GitBranch size={16} />
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-600 text-white">
+                        Nouveau · 2 Feuilles
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-extrabold text-slate-950 mt-3 tracking-tight">
+                      Partenaires &amp; KYN (RACC / SAV)
+                    </h3>
+                    <p className="text-[11px] font-medium text-slate-500 mt-1 leading-relaxed">
+                      Vertical : <strong className="text-slate-700">TOTAL → Partenaire → KYN</strong> · Horizontal : tous les indicateurs (Num, Dénum, Résultat, Bonus).
+                    </p>
+                  </button>
+
+                  {/* Mode B: Existing 6-sheet Partner Executive Export */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExportType("PARTNER_SUMMARY");
+                      setExportError(null);
+                    }}
+                    className={cn(
+                      "relative text-left p-4 rounded-2xl border-2 transition-all cursor-pointer group",
+                      exportType === "PARTNER_SUMMARY"
+                        ? "border-emerald-600 bg-emerald-50/55 shadow-[0_10px_24px_-12px_rgba(16,185,129,0.35)]"
+                        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60"
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div
+                        className={cn(
+                          "p-2 rounded-xl border transition-colors",
+                          exportType === "PARTNER_SUMMARY"
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-slate-100 text-slate-600 border-slate-200"
+                        )}
+                      >
+                        <Layers size={16} />
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200">
+                        6 Onglets
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-extrabold text-slate-950 mt-3 tracking-tight">
+                      Synthèse Globale Partenaires
+                    </h3>
+                    <p className="text-[11px] font-medium text-slate-500 mt-1 leading-relaxed">
+                      Classement partenaires, Bonus/Malus séparés, base normalisée TCD &amp; barème contractuel.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
               {/* Period Selection */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between flex-wrap gap-2">
                   <label
                     htmlFor="export-period-input"
                     className="text-xs font-extrabold uppercase tracking-wider text-slate-500 flex items-center gap-1.5"
                   >
                     <Calendar size={14} className="text-blue-600" />
-                    Période à exporter
+                    2. Période à exporter
                   </label>
-                  <span className="text-[11px] font-bold text-slate-400 tabular-nums">
-                    Format AAAA-MM
-                  </span>
+                  {periodMeta && periodMeta.hasData && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold font-mono text-slate-700 tabular-nums">
+                      <Users size={11} className="text-blue-600" />
+                      {periodMeta.partnerCount} partenaires · {periodMeta.kynCount} KYN
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -239,7 +371,7 @@ export default function ExportModal({
                       setSelectedPeriod(e.target.value);
                       setExportError(null);
                     }}
-                    className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold text-slate-900 tabular-nums focus:bg-white focus:border-blue-500 focus:ring-3 focus:ring-blue-500/10 outline-none transition-all"
+                    className="px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-extrabold font-mono text-slate-900 tabular-nums focus:bg-white focus:border-blue-500 focus:ring-3 focus:ring-blue-500/10 outline-none transition-all"
                   />
 
                   {/* Quick Period Chips */}
@@ -274,6 +406,16 @@ export default function ExportModal({
                     )}
                   </div>
                 </div>
+
+                {/* Helpful notice when legacy period has partners but 0 KYN rows yet */}
+                {exportType === "PARTNER_KYN_MATRIX" && periodMeta && periodMeta.hasData && periodMeta.kynCount === 0 && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/90 flex items-start gap-2.5">
+                    <Info size={15} className="text-amber-600 shrink-0 mt-0.5" />
+                    <p className="text-[11px] font-semibold text-amber-800 leading-snug">
+                      Cette période a été importée avant l&apos;activation du suivi par KYN. L&apos;export contiendra les partenaires ; réimportez les fichiers sources de <strong>{selectedPeriod}</strong> pour inclure toutes les lignes KYN détaillées.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Threshold Mode */}
@@ -310,37 +452,66 @@ export default function ExportModal({
 
               {/* Workbook Architecture Preview */}
               <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <p className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-                    Structure du classeur Excel (6 onglets mis en forme)
+                    {exportType === "PARTNER_KYN_MATRIX"
+                      ? "Aperçu du classeur Partenaires & KYN (2 feuilles)"
+                      : "Structure du classeur Synthèse (6 onglets)"}
                   </p>
                   <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                    Volets figés • Filtres • Couleurs
+                    {exportType === "PARTNER_KYN_MATRIX"
+                      ? "Groupes [+]/[-] · Volets figés · Filtres"
+                      : "Volets figés · Filtres · Couleurs"}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {SHEETS_PREVIEW.map((sheet, idx) => {
-                    const Icon = sheet.icon;
-                    return (
-                      <div
-                        key={sheet.name}
-                        className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/80"
-                      >
-                        <div className={cn("p-2 rounded-lg border shrink-0", sheet.accent)}>
-                          <Icon size={15} />
+
+                {exportType === "PARTNER_KYN_MATRIX" ? (
+                  <div className="space-y-2.5">
+                    {KYN_SHEETS_PREVIEW.map((sheet) => {
+                      const Icon = sheet.icon;
+                      return (
+                        <div
+                          key={sheet.name}
+                          className="flex items-start gap-3 p-3.5 rounded-xl bg-white border border-slate-200/85"
+                        >
+                          <div className={cn("p-2 rounded-lg border shrink-0", sheet.accent)}>
+                            <Icon size={16} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-slate-900">{sheet.name}</p>
+                            <p className="text-[11px] font-medium text-slate-500 leading-relaxed mt-0.5">
+                              {sheet.desc}
+                            </p>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-extrabold text-slate-900 truncate">
-                            {idx + 1}. {sheet.name}
-                          </p>
-                          <p className="text-[11px] font-medium text-slate-500 leading-snug mt-0.5">
-                            {sheet.desc}
-                          </p>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {SUMMARY_SHEETS_PREVIEW.map((sheet, idx) => {
+                      const Icon = sheet.icon;
+                      return (
+                        <div
+                          key={sheet.name}
+                          className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/80"
+                        >
+                          <div className={cn("p-2 rounded-lg border shrink-0", sheet.accent)}>
+                            <Icon size={15} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-slate-900 truncate">
+                              {idx + 1}. {sheet.name}
+                            </p>
+                            <p className="text-[11px] font-medium text-slate-500 leading-snug mt-0.5">
+                              {sheet.desc}
+                            </p>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Error / Success feedback */}
@@ -363,10 +534,10 @@ export default function ExportModal({
 
             {/* Footer */}
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between gap-3">
-              <p className="text-[11px] font-semibold text-slate-500 hidden sm:block">
-                Fichier : <span className="font-mono text-slate-700">ContratQualite_Complet_{selectedPeriod}.xlsx</span>
+              <p className="text-[11px] font-semibold text-slate-500 hidden sm:block truncate">
+                Fichier : <span className="font-mono text-slate-700">{targetFilename}</span>
               </p>
-              <div className="flex items-center gap-2.5 ml-auto">
+              <div className="flex items-center gap-2.5 ml-auto shrink-0">
                 <button
                   type="button"
                   onClick={onClose}
@@ -379,7 +550,12 @@ export default function ExportModal({
                   type="button"
                   onClick={handleDownload}
                   disabled={isExporting || !selectedPeriod}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-extrabold shadow-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className={cn(
+                    "btn-sheen inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-xs font-extrabold shadow-sm active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
+                    exportType === "PARTNER_KYN_MATRIX"
+                      ? "bg-blue-600 hover:bg-blue-700"
+                      : "bg-emerald-600 hover:bg-emerald-700"
+                  )}
                 >
                   {isExporting ? (
                     <>
@@ -389,7 +565,11 @@ export default function ExportModal({
                   ) : (
                     <>
                       <Download size={15} />
-                      <span>Télécharger (.xlsx)</span>
+                      <span>
+                        {exportType === "PARTNER_KYN_MATRIX"
+                          ? "Télécharger Matrice KYN (.xlsx)"
+                          : "Télécharger Synthèse (.xlsx)"}
+                      </span>
                     </>
                   )}
                 </button>

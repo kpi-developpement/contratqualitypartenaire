@@ -12,7 +12,7 @@ import java.util.Map;
 @Data
 @Entity
 @Table(name = "monthly_reports")
-public class MonthlyReport {
+public class MonthlyReport implements KpiReportData {
 
     @Id
     private String id; // Format: "2026-07_GLOBAL" ou "2026-07_SOGETREL"

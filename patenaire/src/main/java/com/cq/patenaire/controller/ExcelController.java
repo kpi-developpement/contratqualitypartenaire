@@ -4,6 +4,7 @@ import com.cq.patenaire.dto.BonusConfigRequest;
 import com.cq.patenaire.entity.MonthlyReport;
 import com.cq.patenaire.service.ExcelExportService;
 import com.cq.patenaire.service.ExcelProcessingService;
+import com.cq.patenaire.service.PartnerKynExcelExportService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -25,16 +26,34 @@ public class ExcelController {
 
     private final ExcelProcessingService excelProcessingService;
     private final ExcelExportService excelExportService;
+    private final PartnerKynExcelExportService partnerKynExcelExportService;
+
+    public ExcelController(ExcelProcessingService excelProcessingService, ExcelExportService excelExportService) {
+        this(excelProcessingService, excelExportService, null);
+    }
 
     @Autowired
-    public ExcelController(ExcelProcessingService excelProcessingService, ExcelExportService excelExportService) {
+    public ExcelController(
+            ExcelProcessingService excelProcessingService,
+            ExcelExportService excelExportService,
+            PartnerKynExcelExportService partnerKynExcelExportService
+    ) {
         this.excelProcessingService = excelProcessingService;
         this.excelExportService = excelExportService;
+        this.partnerKynExcelExportService = partnerKynExcelExportService;
     }
 
     @GetMapping("/periods")
     public ResponseEntity<List<String>> getAvailablePeriods() {
         return ResponseEntity.ok(excelExportService.getAvailablePeriods());
+    }
+
+    @GetMapping("/period-meta/{period}")
+    public ResponseEntity<Map<String, Object>> getPeriodMeta(@PathVariable String period) {
+        if (partnerKynExcelExportService == null) {
+            return ResponseEntity.ok(Map.of("period", period, "partnerCount", 0, "kynCount", 0, "hasData", false));
+        }
+        return ResponseEntity.ok(partnerKynExcelExportService.getPeriodExportMeta(period));
     }
 
     @GetMapping("/report/{period}")
@@ -47,19 +66,34 @@ public class ExcelController {
             @PathVariable String period,
             @RequestBody(required = false) BonusConfigRequest configRequest
     ) {
-        return buildExportResponse(period, configRequest);
+        return buildExportResponse(period, configRequest, false);
     }
 
     @GetMapping("/export/{period}")
     public ResponseEntity<?> exportPeriodExcelDefault(@PathVariable String period) {
-        return buildExportResponse(period, null);
+        return buildExportResponse(period, null, false);
     }
 
-    private ResponseEntity<?> buildExportResponse(String period, BonusConfigRequest configRequest) {
+    @PostMapping("/export-kyn/{period}")
+    public ResponseEntity<?> exportPeriodPartnerKynExcel(
+            @PathVariable String period,
+            @RequestBody(required = false) BonusConfigRequest configRequest
+    ) {
+        return buildExportResponse(period, configRequest, true);
+    }
+
+    @GetMapping("/export-kyn/{period}")
+    public ResponseEntity<?> exportPeriodPartnerKynExcelDefault(@PathVariable String period) {
+        return buildExportResponse(period, null, true);
+    }
+
+    private ResponseEntity<?> buildExportResponse(String period, BonusConfigRequest configRequest, boolean partnerKynMode) {
         try {
-            byte[] xlsxBytes = excelExportService.generatePeriodExport(period, configRequest);
+            byte[] xlsxBytes = partnerKynMode
+                    ? partnerKynExcelExportService.generatePartnerKynWorkbook(period, configRequest)
+                    : excelExportService.generatePeriodExport(period, configRequest);
             String safePeriod = period.replaceAll("[^a-zA-Z0-9_-]", "_");
-            String filename = "ContratQualite_Complet_" + safePeriod + ".xlsx";
+            String filename = (partnerKynMode ? "ContratQualite_Partenaires_KYN_" : "ContratQualite_Complet_") + safePeriod + ".xlsx";
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.parseMediaType(
@@ -75,7 +109,7 @@ public class ExcelController {
             err.put("message", e.getMessage());
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(err);
         } catch (Exception e) {
-            log.error("Erreur lors de l'export Excel pour la période {} : {}", period, e.getMessage(), e);
+            log.error("Erreur lors de l'export Excel (kyn={}) pour la période {} : {}", partnerKynMode, period, e.getMessage(), e);
             Map<String, String> err = new HashMap<>();
             err.put("message", "Erreur lors de la génération de l'export Excel : " + e.getMessage());
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(err);

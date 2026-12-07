@@ -45,9 +45,38 @@ export const fetchAvailablePeriods = async (): Promise<string[]> => {
   return response.json();
 };
 
-const sanitizeXlsxFilename = (rawName: string | null | undefined, period: string): string => {
+export interface PeriodExportMeta {
+  period: string;
+  partnerCount: number;
+  kynCount: number;
+  hasData: boolean;
+}
+
+export const fetchPeriodExportMeta = async (period: string): Promise<PeriodExportMeta | null> => {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/excel/period-meta/${encodeURIComponent(period)}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const raw = await response.json();
+    return {
+      period: raw.period ?? period,
+      partnerCount: Number(raw.partnerCount ?? raw.partner_count ?? 0),
+      kynCount: Number(raw.kynCount ?? raw.kyn_count ?? 0),
+      hasData: Boolean(raw.hasData ?? raw.has_data ?? false),
+    };
+  } catch {
+    return null;
+  }
+};
+
+const sanitizeXlsxFilename = (
+  rawName: string | null | undefined,
+  period: string,
+  prefix = "ContratQualite_Complet_"
+): string => {
   const safePeriod = period.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const fallback = `ContratQualite_Complet_${safePeriod}.xlsx`;
+  const fallback = `${prefix}${safePeriod}.xlsx`;
   if (!rawName) return fallback;
 
   const trimmed = rawName.trim().replace(/^["']|["']$/g, "");
@@ -63,13 +92,15 @@ const sanitizeXlsxFilename = (rawName: string | null | undefined, period: string
   return cleaned;
 };
 
-export const exportPeriodExcel = async (
+const downloadExcelFromEndpoint = async (
+  endpointPath: string,
   period: string,
+  fallbackPrefix: string,
   configPayload?: any
 ): Promise<{ blob: Blob; filename: string }> => {
   let response: Response;
   try {
-    response = await fetch(`${getApiBaseUrl()}/excel/export/${encodeURIComponent(period)}`, {
+    response = await fetch(`${getApiBaseUrl()}${endpointPath}/${encodeURIComponent(period)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: configPayload ? JSON.stringify(configPayload) : "{}",
@@ -104,8 +135,22 @@ export const exportPeriodExcel = async (
     }
   }
 
-  const filename = sanitizeXlsxFilename(candidate, period);
+  const filename = sanitizeXlsxFilename(candidate, period, fallbackPrefix);
   return { blob, filename };
+};
+
+export const exportPeriodExcel = async (
+  period: string,
+  configPayload?: any
+): Promise<{ blob: Blob; filename: string }> => {
+  return downloadExcelFromEndpoint("/excel/export", period, "ContratQualite_Complet_", configPayload);
+};
+
+export const exportPeriodKynExcel = async (
+  period: string,
+  configPayload?: any
+): Promise<{ blob: Blob; filename: string }> => {
+  return downloadExcelFromEndpoint("/excel/export-kyn", period, "ContratQualite_Partenaires_KYN_", configPayload);
 };
 
 const uploadGeneric = async (endpoint: string, file: File, period: string): Promise<ReportResponse[]> => {

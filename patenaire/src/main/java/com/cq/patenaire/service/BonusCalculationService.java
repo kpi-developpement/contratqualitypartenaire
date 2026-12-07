@@ -6,6 +6,7 @@ import com.cq.patenaire.dto.BonusTargetConfig;
 import com.cq.patenaire.dto.IndicatorResult;
 import com.cq.patenaire.dto.SavedBonusConfigResponse;
 import com.cq.patenaire.entity.BonusParameterSettings;
+import com.cq.patenaire.entity.KpiReportData;
 import com.cq.patenaire.entity.MonthlyReport;
 import com.cq.patenaire.repository.BonusParameterSettingsRepository;
 import com.cq.patenaire.repository.MonthlyReportRepository;
@@ -95,7 +96,11 @@ public class BonusCalculationService {
         return allResults;
     }
 
-    private Map<String, BonusResultItem> calculateBonusInternal(MonthlyReport report, BonusConfigRequest config) {
+    public Map<String, BonusResultItem> calculateBonusForReport(KpiReportData report, BonusConfigRequest config) {
+        return calculateBonusInternal(report, config);
+    }
+
+    private Map<String, BonusResultItem> calculateBonusInternal(KpiReportData report, BonusConfigRequest config) {
         double totalDenumR1 = calculateTotalDenumR1(report);
         double totalDenumR2 = calculateTotalDenumR2(report);
         Map<String, BonusResultItem> results = new HashMap<>();
@@ -197,7 +202,7 @@ public class BonusCalculationService {
         return results;
     }
 
-    private double calculateTotalDenumR1(MonthlyReport report) {
+    private double calculateTotalDenumR1(KpiReportData report) {
         double sum = 0;
         if (report.getPerfRang1() != null) {
             for (Map<String, IndicatorResult> zones : report.getPerfRang1().values()) {
@@ -207,7 +212,7 @@ public class BonusCalculationService {
         return sum;
     }
 
-    private double calculateTotalDenumR2(MonthlyReport report) {
+    private double calculateTotalDenumR2(KpiReportData report) {
         double sum = 0;
         if (report.getPerfRang2() != null) {
             for (IndicatorResult ind : report.getPerfRang2().values()) sum += ind.getDenum();
@@ -215,7 +220,7 @@ public class BonusCalculationService {
         return sum;
     }
 
-    private IndicatorResult getIndicatorStat(MonthlyReport report, String indicatorId) {
+    private IndicatorResult getIndicatorStat(KpiReportData report, String indicatorId) {
         if (indicatorId.startsWith("RANG2")) {
             String zone = indicatorId.split("-")[1];
             return report.getPerfRang2() != null ? report.getPerfRang2().get(zone) : null;

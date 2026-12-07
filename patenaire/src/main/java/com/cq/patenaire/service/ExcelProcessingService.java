@@ -1,8 +1,11 @@
 package com.cq.patenaire.service;
 
 import com.cq.patenaire.dto.IndicatorResult;
+import com.cq.patenaire.entity.KpiReportData;
 import com.cq.patenaire.entity.MonthlyReport;
+import com.cq.patenaire.entity.TechnicianMonthlyReport;
 import com.cq.patenaire.repository.MonthlyReportRepository;
+import com.cq.patenaire.repository.TechnicianMonthlyReportRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.openxml4j.opc.OPCPackage;
 import org.apache.poi.openxml4j.opc.PackageAccess;
@@ -15,6 +18,7 @@ import org.apache.poi.xssf.eventusermodel.XSSFReader;
 import org.apache.poi.xssf.eventusermodel.XSSFSheetXMLHandler;
 import org.apache.poi.xssf.model.StylesTable;
 import org.apache.poi.xssf.usermodel.XSSFComment;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -49,10 +53,21 @@ public class ExcelProcessingService {
     );
 
     private final MonthlyReportRepository repository;
+    private final TechnicianMonthlyReportRepository techRepository;
     private final KyntusApiService kyntusApiService;
 
     public ExcelProcessingService(MonthlyReportRepository repository, KyntusApiService kyntusApiService) {
+        this(repository, null, kyntusApiService);
+    }
+
+    @Autowired
+    public ExcelProcessingService(
+            MonthlyReportRepository repository,
+            TechnicianMonthlyReportRepository techRepository,
+            KyntusApiService kyntusApiService
+    ) {
         this.repository = repository;
+        this.techRepository = techRepository;
         this.kyntusApiService = kyntusApiService;
     }
 
@@ -83,7 +98,14 @@ public class ExcelProcessingService {
         List<MonthlyReport> reports = repository.findByPeriod(period);
         if (!reports.isEmpty()) {
             repository.deleteAll(reports);
-            log.info("Tous les rapports de la période {} ont été supprimés.", period);
+            log.info("Tous les rapports partenaires de la période {} ont été supprimés.", period);
+        }
+        if (techRepository != null) {
+            List<TechnicianMonthlyReport> techReports = techRepository.findByPeriod(period);
+            if (!techReports.isEmpty()) {
+                techRepository.deleteAll(techReports);
+                log.info("Tous les rapports KYN ({}) de la période {} ont été supprimés.", techReports.size(), period);
+            }
         }
     }
 
@@ -101,28 +123,71 @@ public class ExcelProcessingService {
         return map;
     }
 
-    private List<MonthlyReport> saveAndReturn(Map<String, MonthlyReport> reports) {
+    private Map<String, TechnicianMonthlyReport> loadAllTechReportsForPeriod(String period) {
+        Map<String, TechnicianMonthlyReport> map = new HashMap<>();
+        if (techRepository == null) return map;
+        List<TechnicianMonthlyReport> list = techRepository.findByPeriod(period);
+        for (TechnicianMonthlyReport r : list) {
+            if (r.getKyn() != null && !r.getKyn().isBlank()) {
+                map.put(r.getKyn(), r);
+            }
+        }
+        return map;
+    }
+
+    private TechnicianMonthlyReport getOrCreateTechReport(
+            Map<String, TechnicianMonthlyReport> techReports,
+            String period,
+            TechResolution tr
+    ) {
+        TechnicianMonthlyReport report = techReports.computeIfAbsent(
+                tr.kyn(),
+                k -> new TechnicianMonthlyReport(period, tr.partenaire(), k)
+        );
+        if ((report.getPartenaire() == null || "INCONNU".equals(report.getPartenaire()))
+                && tr.partenaire() != null && !"INCONNU".equals(tr.partenaire())) {
+            report.setPartenaire(tr.partenaire());
+        }
+        return report;
+    }
+
+    private List<MonthlyReport> saveAndReturn(
+            Map<String, MonthlyReport> reports,
+            Map<String, TechnicianMonthlyReport> techReports
+    ) {
         for (MonthlyReport r : reports.values()) {
             calculateFinalResults(r);
             repository.save(r);
+        }
+        if (techRepository != null && techReports != null && !techReports.isEmpty()) {
+            for (TechnicianMonthlyReport t : techReports.values()) {
+                calculateFinalResults(t);
+            }
+            techRepository.saveAll(techReports.values());
         }
         return new ArrayList<>(reports.values());
     }
 
     // ==========================================
-    // EXTRACTION INTELLIGENTE DU PARTENAIRE
+    // EXTRACTION INTELLIGENTE DU PARTENAIRE & KYN
     // ==========================================
-    private String extractPartner(RecordRow row, Map<String, String> allPartners) {
+    private record TechResolution(String partenaire, String kyn) {}
+
+    private TechResolution extractTechAndPartner(RecordRow row, Map<String, String> allPartners) {
         List<String> candidates = row.getTechCandidates();
+        String fallbackKyn = null;
         for (String raw : candidates) {
             if (!isValidTechValue(raw)) continue;
             String normalized = raw.trim().toUpperCase();
+            if (fallbackKyn == null || (normalized.startsWith("KYN") && !fallbackKyn.startsWith("KYN"))) {
+                fallbackKyn = normalized;
+            }
             String partnerName = allPartners.get(normalized);
             if (partnerName != null && !partnerName.isEmpty()) {
-                return partnerName;
+                return new TechResolution(partnerName, normalized);
             }
         }
-        return "INCONNU";
+        return new TechResolution("INCONNU", fallbackKyn != null ? fallbackKyn : "SANS_KYN");
     }
 
     private static boolean isValidTechValue(String s) {
@@ -136,9 +201,11 @@ public class ExcelProcessingService {
     // ==========================================
     public List<MonthlyReport> processRangFile(MultipartFile file, String period) throws Exception {
         Map<String, MonthlyReport> reports = loadAllReportsForPeriod(period);
+        Map<String, TechnicianMonthlyReport> techReports = loadAllTechReportsForPeriod(period);
         Map<String, String> allPartners = kyntusApiService.getAllPartners();
 
         for (MonthlyReport r : reports.values()) r.initDefaults();
+        for (TechnicianMonthlyReport t : techReports.values()) t.initDefaults();
 
         processGenericFile(file, false, "zonestatutprise|motfkocrinstfirstcr", row -> {
             if (row.isBlank()) return;
@@ -154,27 +221,35 @@ public class ExcelProcessingService {
                 return;
             }
 
-            String partenaire = extractPartner(row, allPartners);
+            TechResolution tr = extractTechAndPartner(row, allPartners);
 
             extractAndComputeRowRang(zoneStatutRaw, rangRdvRaw, statutCrRaw, motfKoRaw, reports.get("GLOBAL"));
 
-            MonthlyReport pReport = reports.computeIfAbsent(partenaire, p -> {
+            MonthlyReport pReport = reports.computeIfAbsent(tr.partenaire(), p -> {
                 MonthlyReport r = new MonthlyReport(period, p);
                 r.initDefaults();
                 return r;
             });
             extractAndComputeRowRang(zoneStatutRaw, rangRdvRaw, statutCrRaw, motfKoRaw, pReport);
+
+            TechnicianMonthlyReport tReport = getOrCreateTechReport(techReports, period, tr);
+            extractAndComputeRowRang(zoneStatutRaw, rangRdvRaw, statutCrRaw, motfKoRaw, tReport);
         });
-        return saveAndReturn(reports);
+        return saveAndReturn(reports, techReports);
     }
 
     public List<MonthlyReport> processSatcliFile(MultipartFile file, String period) throws Exception {
         Map<String, MonthlyReport> reports = loadAllReportsForPeriod(period);
+        Map<String, TechnicianMonthlyReport> techReports = loadAllTechReportsForPeriod(period);
         Map<String, String> allPartners = kyntusApiService.getAllPartners();
 
         for (MonthlyReport r : reports.values()) {
             r.setSatcliOk(new IndicatorResult(0, 0, 0.0));
             r.setSatcliNok(new IndicatorResult(0, 0, 0.0));
+        }
+        for (TechnicianMonthlyReport t : techReports.values()) {
+            t.setSatcliOk(new IndicatorResult(0, 0, 0.0));
+            t.setSatcliNok(new IndicatorResult(0, 0, 0.0));
         }
 
         processGenericFile(file, false, "valrnotglbl", row -> {
@@ -182,21 +257,29 @@ public class ExcelProcessingService {
 
             String statutCrRaw = row.getExact("grp_statut_crinstall_mnt", "grp statut crinstall mnt");
             String valrNotGlblRaw = row.getExact("valr not glbl", "valr_not_glbl");
-            String partenaire = extractPartner(row, allPartners);
+            TechResolution tr = extractTechAndPartner(row, allPartners);
 
             extractAndComputeRowSatcli(statutCrRaw, valrNotGlblRaw, reports.get("GLOBAL"));
-            MonthlyReport pReport = reports.computeIfAbsent(partenaire, p -> new MonthlyReport(period, p));
+            MonthlyReport pReport = reports.computeIfAbsent(tr.partenaire(), p -> new MonthlyReport(period, p));
             if (pReport.getSatcliOk() == null) {
                 pReport.setSatcliOk(new IndicatorResult(0, 0, 0.0));
                 pReport.setSatcliNok(new IndicatorResult(0, 0, 0.0));
             }
             extractAndComputeRowSatcli(statutCrRaw, valrNotGlblRaw, pReport);
+
+            TechnicianMonthlyReport tReport = getOrCreateTechReport(techReports, period, tr);
+            if (tReport.getSatcliOk() == null) {
+                tReport.setSatcliOk(new IndicatorResult(0, 0, 0.0));
+                tReport.setSatcliNok(new IndicatorResult(0, 0, 0.0));
+            }
+            extractAndComputeRowSatcli(statutCrRaw, valrNotGlblRaw, tReport);
         });
-        return saveAndReturn(reports);
+        return saveAndReturn(reports, techReports);
     }
 
     public List<MonthlyReport> processPlainteFile(MultipartFile file, String period) throws Exception {
         Map<String, MonthlyReport> reports = loadAllReportsForPeriod(period);
+        Map<String, TechnicianMonthlyReport> techReports = loadAllTechReportsForPeriod(period);
         Map<String, String> allPartners = kyntusApiService.getAllPartners();
 
         if (reports.get("GLOBAL").getTnh() == null || reports.get("GLOBAL").getTnh().getDenum() == 0) {
@@ -207,6 +290,10 @@ public class ExcelProcessingService {
             int tnhDenum = r.getTnh() != null ? r.getTnh().getDenum() : 0;
             r.setTauxPlainte(new IndicatorResult(0, tnhDenum, 0.0));
         }
+        for (TechnicianMonthlyReport t : techReports.values()) {
+            int tnhDenum = t.getTnh() != null ? t.getTnh().getDenum() : 0;
+            t.setTauxPlainte(new IndicatorResult(0, tnhDenum, 0.0));
+        }
 
         processGenericFile(file, false, "volumeticketqualite", row -> {
             if (row.isBlank()) return;
@@ -216,44 +303,58 @@ public class ExcelProcessingService {
             int volume = parsedVol != null ? parsedVol.intValue() : 0;
             if (volume == 0 && isBlankStr(volTicketRaw)) return;
 
-            String partenaire = extractPartner(row, allPartners);
+            TechResolution tr = extractTechAndPartner(row, allPartners);
             reports.get("GLOBAL").getTauxPlainte().setNum(reports.get("GLOBAL").getTauxPlainte().getNum() + volume);
 
-            MonthlyReport pReport = reports.computeIfAbsent(partenaire, p -> new MonthlyReport(period, p));
+            MonthlyReport pReport = reports.computeIfAbsent(tr.partenaire(), p -> new MonthlyReport(period, p));
             if (pReport.getTauxPlainte() == null) {
                 pReport.setTauxPlainte(new IndicatorResult(0, pReport.getTnh() != null ? pReport.getTnh().getDenum() : 0, 0.0));
             }
             pReport.getTauxPlainte().setNum(pReport.getTauxPlainte().getNum() + volume);
+
+            TechnicianMonthlyReport tReport = getOrCreateTechReport(techReports, period, tr);
+            if (tReport.getTauxPlainte() == null) {
+                tReport.setTauxPlainte(new IndicatorResult(0, tReport.getTnh() != null ? tReport.getTnh().getDenum() : 0, 0.0));
+            }
+            tReport.getTauxPlainte().setNum(tReport.getTauxPlainte().getNum() + volume);
         });
-        return saveAndReturn(reports);
+        return saveAndReturn(reports, techReports);
     }
 
     public List<MonthlyReport> processPtoFile(MultipartFile file, String period) throws Exception {
         Map<String, MonthlyReport> reports = loadAllReportsForPeriod(period);
+        Map<String, TechnicianMonthlyReport> techReports = loadAllTechReportsForPeriod(period);
         Map<String, String> allPartners = kyntusApiService.getAllPartners();
 
         for (MonthlyReport r : reports.values()) r.setIncoherencePto(new IndicatorResult(0, 0, 0.0));
+        for (TechnicianMonthlyReport t : techReports.values()) t.setIncoherencePto(new IndicatorResult(0, 0, 0.0));
 
         processGenericFile(file, false, "ptomagouille", row -> {
             if (row.isBlank()) return;
 
             String valRaw = row.getExact("pto magouille", "pto_magouille");
             if (isBlankStr(valRaw)) return;
-            String partenaire = extractPartner(row, allPartners);
+            TechResolution tr = extractTechAndPartner(row, allPartners);
 
             updatePtoCadrage(valRaw, reports.get("GLOBAL"), "PTO");
-            MonthlyReport pReport = reports.computeIfAbsent(partenaire, p -> new MonthlyReport(period, p));
+            MonthlyReport pReport = reports.computeIfAbsent(tr.partenaire(), p -> new MonthlyReport(period, p));
             if (pReport.getIncoherencePto() == null) pReport.setIncoherencePto(new IndicatorResult(0, 0, 0.0));
             updatePtoCadrage(valRaw, pReport, "PTO");
+
+            TechnicianMonthlyReport tReport = getOrCreateTechReport(techReports, period, tr);
+            if (tReport.getIncoherencePto() == null) tReport.setIncoherencePto(new IndicatorResult(0, 0, 0.0));
+            updatePtoCadrage(valRaw, tReport, "PTO");
         });
-        return saveAndReturn(reports);
+        return saveAndReturn(reports, techReports);
     }
 
     public List<MonthlyReport> processCadrageFile(MultipartFile file, String period) throws Exception {
         Map<String, MonthlyReport> reports = loadAllReportsForPeriod(period);
+        Map<String, TechnicianMonthlyReport> techReports = loadAllTechReportsForPeriod(period);
         Map<String, String> allPartners = kyntusApiService.getAllPartners();
 
         for (MonthlyReport r : reports.values()) r.setCadrage(new IndicatorResult(0, 0, 0.0));
+        for (TechnicianMonthlyReport t : techReports.values()) t.setCadrage(new IndicatorResult(0, 0, 0.0));
 
         // Cadrage peut contenir plusieurs feuilles (PM AVANT, PM APRES, PBO AVANT, PBO APRES, PTO) ayant chacune mal_cadree
         processGenericFile(file, true, "malcadree", row -> {
@@ -261,21 +362,27 @@ public class ExcelProcessingService {
 
             String valRaw = row.getExact("mal_cadree", "mal cadree");
             if (isBlankStr(valRaw)) return;
-            String partenaire = extractPartner(row, allPartners);
+            TechResolution tr = extractTechAndPartner(row, allPartners);
 
             updatePtoCadrage(valRaw, reports.get("GLOBAL"), "CADRAGE");
-            MonthlyReport pReport = reports.computeIfAbsent(partenaire, p -> new MonthlyReport(period, p));
+            MonthlyReport pReport = reports.computeIfAbsent(tr.partenaire(), p -> new MonthlyReport(period, p));
             if (pReport.getCadrage() == null) pReport.setCadrage(new IndicatorResult(0, 0, 0.0));
             updatePtoCadrage(valRaw, pReport, "CADRAGE");
+
+            TechnicianMonthlyReport tReport = getOrCreateTechReport(techReports, period, tr);
+            if (tReport.getCadrage() == null) tReport.setCadrage(new IndicatorResult(0, 0, 0.0));
+            updatePtoCadrage(valRaw, tReport, "CADRAGE");
         });
-        return saveAndReturn(reports);
+        return saveAndReturn(reports, techReports);
     }
 
     public List<MonthlyReport> processGemNokFile(MultipartFile file, String period) throws Exception {
         Map<String, MonthlyReport> reports = loadAllReportsForPeriod(period);
+        Map<String, TechnicianMonthlyReport> techReports = loadAllTechReportsForPeriod(period);
         Map<String, String> allPartners = kyntusApiService.getAllPartners();
 
         for (MonthlyReport r : reports.values()) r.setGemNok(new IndicatorResult(0, 0, 0.0));
+        for (TechnicianMonthlyReport t : techReports.values()) t.setGemNok(new IndicatorResult(0, 0, 0.0));
 
         processGenericFile(file, false, "tvc", row -> {
             if (row.isBlank()) return;
@@ -285,14 +392,18 @@ public class ExcelProcessingService {
             String statutCrRaw = row.getExact("grp_statut_crinstall_mnt", "grp statut crinstall mnt");
             if (isBlankStr(tvcRaw) && isBlankStr(flgGemRaw)) return;
 
-            String partenaire = extractPartner(row, allPartners);
+            TechResolution tr = extractTechAndPartner(row, allPartners);
 
             updateGemNok(tvcRaw, flgGemRaw, statutCrRaw, reports.get("GLOBAL"));
-            MonthlyReport pReport = reports.computeIfAbsent(partenaire, p -> new MonthlyReport(period, p));
+            MonthlyReport pReport = reports.computeIfAbsent(tr.partenaire(), p -> new MonthlyReport(period, p));
             if (pReport.getGemNok() == null) pReport.setGemNok(new IndicatorResult(0, 0, 0.0));
             updateGemNok(tvcRaw, flgGemRaw, statutCrRaw, pReport);
+
+            TechnicianMonthlyReport tReport = getOrCreateTechReport(techReports, period, tr);
+            if (tReport.getGemNok() == null) tReport.setGemNok(new IndicatorResult(0, 0, 0.0));
+            updateGemNok(tvcRaw, flgGemRaw, statutCrRaw, tReport);
         });
-        return saveAndReturn(reports);
+        return saveAndReturn(reports, techReports);
     }
 
     // ==========================================
@@ -300,6 +411,7 @@ public class ExcelProcessingService {
     // ==========================================
     public List<MonthlyReport> processSavFile(MultipartFile file, String period) throws Exception {
         Map<String, MonthlyReport> reports = loadAllReportsForPeriod(period);
+        Map<String, TechnicianMonthlyReport> techReports = loadAllTechReportsForPeriod(period);
         Map<String, String> allPartners = kyntusApiService.getAllPartners();
 
         for (MonthlyReport r : reports.values()) {
@@ -309,13 +421,20 @@ public class ExcelProcessingService {
             r.setSavCcr(new IndicatorResult(0, 0, 0.0));
             r.setSavPerf(new IndicatorResult(0, 0, 0.0));
         }
+        for (TechnicianMonthlyReport t : techReports.values()) {
+            t.setSavSatcli(new IndicatorResult(0, 0, 0.0));
+            t.setSavSecurisation(new IndicatorResult(0, 0, 0.0));
+            t.setSavTnh(new IndicatorResult(0, 0, 0.0));
+            t.setSavCcr(new IndicatorResult(0, 0, 0.0));
+            t.setSavPerf(new IndicatorResult(0, 0, 0.0));
+        }
 
         processGenericFile(file, false, "statutintervention|notesatcliftth|poidsccr|flagsecuintervcq2024", row -> {
             if (row.isBlank()) return;
 
-            String partenaire = extractPartner(row, allPartners);
+            TechResolution tr = extractTechAndPartner(row, allPartners);
             updateSavRow(row, reports.get("GLOBAL"));
-            MonthlyReport pReport = reports.computeIfAbsent(partenaire, p -> new MonthlyReport(period, p));
+            MonthlyReport pReport = reports.computeIfAbsent(tr.partenaire(), p -> new MonthlyReport(period, p));
             if (pReport.getSavPerf() == null) {
                 pReport.setSavSatcli(new IndicatorResult(0, 0, 0.0));
                 pReport.setSavSecurisation(new IndicatorResult(0, 0, 0.0));
@@ -324,8 +443,18 @@ public class ExcelProcessingService {
                 pReport.setSavPerf(new IndicatorResult(0, 0, 0.0));
             }
             updateSavRow(row, pReport);
+
+            TechnicianMonthlyReport tReport = getOrCreateTechReport(techReports, period, tr);
+            if (tReport.getSavPerf() == null) {
+                tReport.setSavSatcli(new IndicatorResult(0, 0, 0.0));
+                tReport.setSavSecurisation(new IndicatorResult(0, 0, 0.0));
+                tReport.setSavTnh(new IndicatorResult(0, 0, 0.0));
+                tReport.setSavCcr(new IndicatorResult(0, 0, 0.0));
+                tReport.setSavPerf(new IndicatorResult(0, 0, 0.0));
+            }
+            updateSavRow(row, tReport);
         });
-        return saveAndReturn(reports);
+        return saveAndReturn(reports, techReports);
     }
 
     public List<MonthlyReport> processAuditFile(MultipartFile file, String period) throws Exception {
@@ -338,15 +467,22 @@ public class ExcelProcessingService {
 
     private List<MonthlyReport> processPercentileFile(MultipartFile file, String period, String type) throws Exception {
         Map<String, MonthlyReport> reports = loadAllReportsForPeriod(period);
+        Map<String, TechnicianMonthlyReport> techReports = loadAllTechReportsForPeriod(period);
         Map<String, String> allPartners = kyntusApiService.getAllPartners();
 
         for (MonthlyReport r : reports.values()) {
             if ("AUDIT".equals(type)) r.setAudit(new IndicatorResult(0, 0, 0.0));
             else r.setRee(new IndicatorResult(0, 0, 0.0));
         }
+        for (TechnicianMonthlyReport t : techReports.values()) {
+            if ("AUDIT".equals(type)) t.setAudit(new IndicatorResult(0, 0, 0.0));
+            else t.setRee(new IndicatorResult(0, 0, 0.0));
+        }
 
         Map<String, List<Double>> partnerValues = new HashMap<>();
         partnerValues.put("GLOBAL", new ArrayList<>());
+        Map<String, List<Double>> techValues = new HashMap<>();
+        Map<String, TechResolution> techResolutions = new HashMap<>();
 
         processGenericFile(file, false, "percentiledelaitraitementmainteneur", row -> {
             if (row.isBlank()) return;
@@ -354,9 +490,11 @@ public class ExcelProcessingService {
             String valStr = row.getContains("percentile délai traitement mainteneur", "percentile delai traitement mainteneur");
             Double val = parseOptionalDouble(valStr);
             if (val != null) {
-                String partenaire = extractPartner(row, allPartners);
+                TechResolution tr = extractTechAndPartner(row, allPartners);
                 partnerValues.get("GLOBAL").add(val);
-                partnerValues.computeIfAbsent(partenaire, p -> new ArrayList<>()).add(val);
+                partnerValues.computeIfAbsent(tr.partenaire(), p -> new ArrayList<>()).add(val);
+                techValues.computeIfAbsent(tr.kyn(), k -> new ArrayList<>()).add(val);
+                techResolutions.putIfAbsent(tr.kyn(), tr);
             }
         });
 
@@ -367,13 +505,23 @@ public class ExcelProcessingService {
             if ("AUDIT".equals(type)) r.setAudit(result);
             else r.setRee(result);
         }
-        return saveAndReturn(reports);
+
+        for (Map.Entry<String, List<Double>> entry : techValues.entrySet()) {
+            TechResolution tr = techResolutions.get(entry.getKey());
+            TechnicianMonthlyReport t = getOrCreateTechReport(techReports, period, tr);
+            double percentile = calculate90thPercentile(entry.getValue());
+            IndicatorResult result = new IndicatorResult(0, entry.getValue().size(), percentile);
+            if ("AUDIT".equals(type)) t.setAudit(result);
+            else t.setRee(result);
+        }
+
+        return saveAndReturn(reports, techReports);
     }
 
     // ==========================================
     // CALCULS MÉTIER PAR LIGNE
     // ==========================================
-    private void updatePtoCadrage(String valRaw, MonthlyReport report, String type) {
+    private void updatePtoCadrage(String valRaw, KpiReportData report, String type) {
         IndicatorResult ind = "PTO".equals(type) ? report.getIncoherencePto() : report.getCadrage();
         Double val = parseOptionalDouble(valRaw);
         if (val != null) {
@@ -386,7 +534,7 @@ public class ExcelProcessingService {
         }
     }
 
-    private void updateGemNok(String tvcRaw, String flgGemRaw, String statutCrRaw, MonthlyReport report) {
+    private void updateGemNok(String tvcRaw, String flgGemRaw, String statutCrRaw, KpiReportData report) {
         if (tvcRaw != null && flgGemRaw != null) {
             String tvc = tvcRaw.trim();
             Double flgGem = parseOptionalDouble(flgGemRaw);
@@ -400,7 +548,7 @@ public class ExcelProcessingService {
         }
     }
 
-    private void updateSavRow(RecordRow row, MonthlyReport report) {
+    private void updateSavRow(RecordRow row, KpiReportData report) {
         String noteSatcli = row.getContains("note satcli ftth");
         String flagSecu = row.getContains("flag_secu_interv_cq2024");
         String statutInterv = row.getContains("statut intervention");
@@ -446,7 +594,7 @@ public class ExcelProcessingService {
         }
     }
 
-    private void extractAndComputeRowRang(String zoneStatutRaw, String rangRdvRaw, String statutCrRaw, String motfKoRaw, MonthlyReport report) {
+    private void extractAndComputeRowRang(String zoneStatutRaw, String rangRdvRaw, String statutCrRaw, String motfKoRaw, KpiReportData report) {
         String motfKo = motfKoRaw != null ? motfKoRaw.trim().replace('–', '-').replaceAll("\\s+", " ") : "";
         report.getTnh().setDenum(report.getTnh().getDenum() + 1);
         if ("CR DELAI - Organisation installateur".equalsIgnoreCase(motfKo)) {
@@ -517,7 +665,7 @@ public class ExcelProcessingService {
         return "UNKNOWN";
     }
 
-    private void extractAndComputeRowSatcli(String statutCrRaw, String valrNotGlblRaw, MonthlyReport report) {
+    private void extractAndComputeRowSatcli(String statutCrRaw, String valrNotGlblRaw, KpiReportData report) {
         String statutCr = statutCrRaw != null ? statutCrRaw.trim() : "";
         Double noteVal = parseOptionalDouble(valrNotGlblRaw);
 
@@ -549,7 +697,7 @@ public class ExcelProcessingService {
         return values.get(lower) + weight * (values.get(upper) - values.get(lower));
     }
 
-    private void calculateFinalResults(MonthlyReport report) {
+    private void calculateFinalResults(KpiReportData report) {
         if (report.getPerfRang1() != null) {
             for (Map<String, IndicatorResult> zoneMap : report.getPerfRang1().values()) {
                 for (IndicatorResult ind : zoneMap.values()) ind.calculateResult();
