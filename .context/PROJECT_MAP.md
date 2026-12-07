@@ -1,17 +1,17 @@
 # Project: contratqualitypartenaire
-_llm_extractor v3.0 · 2026-12-07 12:55 · 15 files · ~8,204 tokens_
+_llm_extractor v3.0 · 2026-12-07 13:39 · 15 files · ~8,923 tokens_
 
 > **How to read:** comments and import/using/package lines are stripped; files marked `[sig]` show signatures only: `{ … }` / `...` = body omitted; `[omitted]` = exists in the project but left out (token budget); `***` = redacted secret.
 
 ## Overview
 **Stack:** Next.js 16, React 19, Three.js, R3F, Tailwind, TypeScript, Framer Motion
-**Files:** java 25, tsx 11, md 4, ts 4, yaml 3, dockerfile 2, js 2, json 2, xml 2, css 1, properties 1
+**Files:** java 26, tsx 13, md 4, ts 4, yaml 3, dockerfile 2, js 2, json 2, xml 2, css 1, properties 1
 **Manifests:**
 - `contratquality-front/package.json` — scripts: dev=`next dev -p 3118` | build=`next build` | start=`next start -p 3118` | lint=`next lint` · deps: @react-three/drei@10.7.8, @react-three/fiber@9.7.0, @types/three@0.186.0, clsx@2.1.1, framer-motion@13.3.0, lucide-react@1.46.0, next@16.3.5, react@19.2.8, react-dom@19.2.8, tailwind-merge@3.7.0, three@0.186.0 · devDeps: @tailwindcss/postcss, @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, tailwindcss, typescript
 
 ### API endpoints
 - **BonusController**: GET /api/v1/bonus/config (getSavedBonusConfig) · PUT /api/v1/bonus/config (saveBonusConfig) · DELETE /api/v1/bonus/config (resetBonusConfig) · POST /api/v1/bonus/calculate/{period}/{partenaire} (calculateBonus) · POST /api/v1/bonus/calculate-all/{period} (calculateAllBonus)
-- **ExcelController**: GET /api/v1/excel/periods (getAvailablePeriods) · GET /api/v1/excel/period-meta/{period} (getPeriodMeta) · GET /api/v1/excel/report/{period} (getReport) · POST /api/v1/excel/export/{period} (exportPeriodExcel) · GET /api/v1/excel/export/{period} (exportPeriodExcelDefault) · POST /api/v1/excel/export-kyn/{period} (exportPeriodPartnerKynExcel) · GET /api/v1/excel/export-kyn/{period} (exportPeriodPartnerKynExcelDefault) · DELETE /api/v1/excel/report/{period} (deleteReport) · POST /api/v1/excel/upload/rang (uploadRangFile) · POST /api/v1/excel/upload/satcli (uploadSatcliFile) · POST /api/v1/excel/upload/plainte (uploadPlainteFile) · POST /api/v1/excel/upload/pto (uploadPtoFile) · POST /api/v1/excel/upload/cadrage (uploadCadrageFile) · POST /api/v1/excel/upload/gemnok (uploadGemNokFile) · POST /api/v1/excel/upload/audit (uploadAuditFile) · POST /api/v1/excel/upload/ree (uploadReeFile) · POST /api/v1/excel/upload/sav (uploadSavFile)
+- **ExcelController**: GET /api/v1/excel/periods (getAvailablePeriods) · GET /api/v1/excel/period-meta/{period} (getPeriodMeta) · GET /api/v1/excel/partner-kyns/{period} (getPartnerKynsSummary) · POST /api/v1/excel/technicians/{period}/{partenaire} (getPartnerTechnicians) · GET /api/v1/excel/technicians/{period}/{partenaire} (getPartnerTechniciansDefault) · GET /api/v1/excel/report/{period} (getReport) · POST /api/v1/excel/export/{period} (exportPeriodExcel) · GET /api/v1/excel/export/{period} (exportPeriodExcelDefault) · POST /api/v1/excel/export-kyn/{period} (exportPeriodPartnerKynExcel) · GET /api/v1/excel/export-kyn/{period} (exportPeriodPartnerKynExcelDefault) · DELETE /api/v1/excel/report/{period} (deleteReport) · POST /api/v1/excel/upload/rang (uploadRangFile) · POST /api/v1/excel/upload/satcli (uploadSatcliFile) · POST /api/v1/excel/upload/plainte (uploadPlainteFile) · POST /api/v1/excel/upload/pto (uploadPtoFile) · POST /api/v1/excel/upload/cadrage (uploadCadrageFile) · POST /api/v1/excel/upload/gemnok (uploadGemNokFile) · POST /api/v1/excel/upload/audit (uploadAuditFile) · POST /api/v1/excel/upload/ree (uploadReeFile) · POST /api/v1/excel/upload/sav (uploadSavFile)
 
 ### Front routes
 - pages: `/`
@@ -29,7 +29,7 @@ contratqualitypartenaire/
         layout.tsx [sig]
         page.tsx [sig]
         globals.css [omitted]
-      components/ (9 files omitted)
+      components/ (11 files omitted)
       lib/ (1 files omitted)
       services/
         api.ts [sig]
@@ -52,7 +52,7 @@ contratqualitypartenaire/
           controller/
             BonusController.java [sig]
             ExcelController.java [sig]
-          dto/ (6 files omitted)
+          dto/ (7 files omitted)
           entity/
             BonusParameterSettings.java
             KpiReportData.java
@@ -151,11 +151,12 @@ export default function RootLayout({
 ```tsx
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import FileUpload from "@/components/FileUpload";
 import IndicatorsTable from "@/components/IndicatorsTable";
 import PartnerOverview from "@/components/PartnerOverview";
+import PartnerTechniciansSection from "@/components/PartnerTechniciansSection";
 import ExportModal from "@/components/ExportModal";
 import InteractiveBackground from "@/components/InteractiveBackground";
 import FadeIn from "@/components/animations/FadeIn";
@@ -205,6 +206,8 @@ import {
   calculateAllBonuses,
   fetchSavedBonusConfig,
   saveBonusConfig,
+  fetchPartnerKynsSummary,
+  PartnerKynsSummary,
 } from "@/services/api";
 import { cn } from "@/lib/utils";
 
@@ -277,6 +280,45 @@ export interface PeriodExportMeta {
 }
 
 export const fetchPeriodExportMeta = async (period: string): Promise<PeriodExportMeta | null> => { … };
+
+export interface PartnerKynEntry {
+  kyn: string;
+  nom: string;
+  etat: string;
+  hasActivity: boolean;
+}
+
+export interface PartnerKynsSummary {
+  count: number;
+  activeMonthCount: number;
+  actifCount: number;
+  kyns: PartnerKynEntry[];
+}
+
+export interface TechnicianSummaryItem {
+  kyn: string;
+  partenaire: string;
+  nom: string;
+  etat: string;
+  rdvVolume: number;
+  savVolume: number;
+  bonusRacc: number;
+  bonusSav: number;
+  bonusTotal: number;
+  hasActivity: boolean;
+  bonuses?: Record<string, any>;
+  report?: ReportResponse | null;
+}
+
+export const fetchPartnerKynsSummary = async (
+  period: string
+): Promise<Record<string, PartnerKynsSummary>> => { … };
+
+export const fetchPartnerTechnicians = async (
+  period: string,
+  partner: string,
+  configPayload?: any
+): Promise<TechnicianSummaryItem[]> => { … };
 
 const sanitizeXlsxFilename = (
   rawName: string | null | undefined,
@@ -475,6 +517,22 @@ public class ExcelController {
 
     @GetMapping("/period-meta/{period}")
     public ResponseEntity<Map<String, Object>> getPeriodMeta(@PathVariable String period) { … }
+
+    @GetMapping("/partner-kyns/{period}")
+    public ResponseEntity<?> getPartnerKynsSummary(@PathVariable String period) { … }
+
+    @PostMapping("/technicians/{period}/{partenaire}")
+    public ResponseEntity<?> getPartnerTechnicians(
+            @PathVariable String period,
+            @PathVariable String partenaire,
+            @RequestBody(required = false) BonusConfigRequest configRequest
+    ) { … }
+
+    @GetMapping("/technicians/{period}/{partenaire}")
+    public ResponseEntity<?> getPartnerTechniciansDefault(
+            @PathVariable String period,
+            @PathVariable String partenaire
+    ) { … }
 
     @GetMapping("/report/{period}")
     public ResponseEntity<List<MonthlyReport>> getReport(@PathVariable String period) { … }
@@ -840,12 +898,31 @@ public class KyntusApiService {
     private static final String API_URL = "https://kyntus.fr/loadListeTICCQ.php";
     private static final long CACHE_TTL_MS = 10 * 60 * 1000L;
 
+    public record KynTechProfile(
+            String kyn,
+            String entreprise,
+            String nomComplet,
+            String etat
+    ) {}
+
     private final ObjectMapper objectMapper = new ObjectMapper();
     private volatile Map<String, String> cachedPartners = Collections.emptyMap();
+    private volatile Map<String, KynTechProfile> cachedProfiles = Collections.emptyMap();
+    private volatile Map<String, List<KynTechProfile>> cachedByPartner = Collections.emptyMap();
     private volatile long lastFetchTimestamp = 0L;
 
     public Map<String, String> getAllPartners() { … }
+
+    public Map<String, KynTechProfile> getAllTechProfiles() { … }
+
+    public Map<String, List<KynTechProfile>> getTechProfilesByPartner() { … }
+
+    private void ensureCacheLoaded() { … }
+
+    private String extractFullName(Map<String, Object> item) { … }
+
+    private String getFieldIgnoreCase(Map<String, Object> item, String... candidateKeys) { … }
 }
 ```
 ## Not included
-- omitted (budget): 42 files — see `[omitted]` in Structure
+- omitted (budget): 45 files — see `[omitted]` in Structure
