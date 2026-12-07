@@ -36,9 +36,12 @@ import {
   Save,
   Undo2,
   Check,
+  Users,
+  ArrowDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { calculateBonus } from "@/services/api";
+import AnimatedNumber from "@/components/animations/AnimatedNumber";
 
 interface TargetItem {
   min: string;
@@ -59,6 +62,8 @@ interface IndicatorsTableProps {
   modifiedCount: number;
   isSavingTargets: boolean;
   lastSavedAt: string | null;
+  techniciansCount?: number;
+  activeMonthTechCount?: number;
   onSaveTargets: () => void;
   onDiscardChanges: () => void;
   onResetTargets?: () => void;
@@ -83,6 +88,8 @@ export default function IndicatorsTable({
   modifiedCount,
   isSavingTargets,
   lastSavedAt,
+  techniciansCount,
+  activeMonthTechCount,
   onSaveTargets,
   onDiscardChanges,
   onResetTargets,
@@ -338,23 +345,40 @@ export default function IndicatorsTable({
       {/* BANDEAU SYNTHÈSE PARTENAIRE */}
       <div
         onMouseMove={handleSpotlightMove}
-        className="surface-card spotlight-card rounded-3xl p-6"
+        className="surface-card spotlight-card rounded-3xl p-6 hover:border-blue-300/95"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 relative z-10">
-          <div className="flex items-center gap-4">
-            <div className="p-3.5 rounded-2xl bg-slate-900 text-white shadow-md">
+          <div className="flex items-center gap-4 group">
+            <div className="icon-morph p-3.5 rounded-2xl bg-gradient-to-br from-slate-900 via-blue-900 to-indigo-900 text-white shadow-lg group-hover:from-blue-600 group-hover:to-teal-500">
               {partner === "GLOBAL" ? <Globe2 size={24} /> : <Building2 size={24} />}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">
-                <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200/80 font-mono font-bold">
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 font-mono font-bold">
                   {period}
                 </span>
-                <span className="text-slate-300">•</span>
                 <span className="font-mono tabular-nums">
                   {tnh.denum.toLocaleString("fr-FR")} RDV RACC (R1: {totalDenumR1.toLocaleString("fr-FR")} · R2:{" "}
                   {totalDenumR2.toLocaleString("fr-FR")})
                 </span>
+                {techniciansCount !== undefined && techniciansCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      document.getElementById("partner-technicians-section")?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className="kyn-chip inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-50 hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200/90 hover:border-teal-600 font-bold text-[11px] cursor-pointer"
+                  >
+                    <Users size={11} />
+                    <span>
+                      {techniciansCount} KYN
+                      {activeMonthTechCount !== undefined && activeMonthTechCount > 0
+                        ? ` (${activeMonthTechCount} actifs ce mois)`
+                        : ""}
+                    </span>
+                    <ArrowDown size={11} />
+                  </button>
+                )}
               </div>
               <h2 className="text-2xl font-extrabold text-slate-950 tracking-tight mt-1">
                 {partner === "GLOBAL" ? "Rapport Global Consolidé" : partner}
@@ -365,78 +389,86 @@ export default function IndicatorsTable({
           {/* 3 Mini Scorecards */}
           <div className="grid grid-cols-3 gap-2.5">
             <motion.div
-              whileHover={{ y: -2 }}
+              whileHover={{ y: -4, scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ type: "spring", stiffness: 420, damping: 24 }}
               onClick={() => setCategory("RACC")}
               className={cn(
-                "px-4 py-3 rounded-2xl border cursor-pointer transition-all",
+                "px-4 py-3 rounded-2xl hover:rounded-3xl border cursor-pointer transition-all",
                 category === "RACC"
-                  ? "bg-blue-50/85 border-blue-300 shadow-xs"
-                  : "bg-white/80 border-slate-200/80 hover:border-blue-300"
+                  ? "bg-blue-50/90 border-blue-400 shadow-[0_10px_24px_-10px_rgba(37,99,235,0.3)]"
+                  : "bg-white/85 border-slate-200/80 hover:border-blue-300 hover:shadow-md"
               )}
             >
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                 <Network size={12} className="text-blue-600" /> RACC
               </div>
-              <p
+              <AnimatedNumber
+                value={bonusSummary.racc * 100}
+                signed
+                suffix="%"
                 className={cn(
-                  "text-lg font-extrabold font-mono tabular-nums mt-0.5",
+                  "block text-lg font-extrabold font-mono tabular-nums mt-0.5",
                   bonusSummary.racc > 0
                     ? "text-emerald-700"
                     : bonusSummary.racc < 0
                     ? "text-rose-700"
                     : "text-slate-700"
                 )}
-              >
-                {formatSignedPercent(bonusSummary.racc)}
-              </p>
+              />
             </motion.div>
 
             <motion.div
-              whileHover={{ y: -2 }}
+              whileHover={{ y: -4, scale: 1.03 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ type: "spring", stiffness: 420, damping: 24 }}
               onClick={() => setCategory("SAV")}
               className={cn(
-                "px-4 py-3 rounded-2xl border cursor-pointer transition-all",
+                "px-4 py-3 rounded-2xl hover:rounded-3xl border cursor-pointer transition-all",
                 category === "SAV"
-                  ? "bg-sky-50/85 border-sky-300 shadow-xs"
-                  : "bg-white/80 border-slate-200/80 hover:border-sky-300"
+                  ? "bg-teal-50/90 border-teal-400 shadow-[0_10px_24px_-10px_rgba(13,148,136,0.3)]"
+                  : "bg-white/85 border-slate-200/80 hover:border-teal-300 hover:shadow-md"
               )}
             >
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                <Cpu size={12} className="text-sky-600" /> SAV
+                <Cpu size={12} className="text-teal-600" /> SAV
               </div>
-              <p
+              <AnimatedNumber
+                value={bonusSummary.sav * 100}
+                signed
+                suffix="%"
                 className={cn(
-                  "text-lg font-extrabold font-mono tabular-nums mt-0.5",
+                  "block text-lg font-extrabold font-mono tabular-nums mt-0.5",
                   bonusSummary.sav > 0
                     ? "text-emerald-700"
                     : bonusSummary.sav < 0
                     ? "text-rose-700"
                     : "text-slate-700"
                 )}
-              >
-                {formatSignedPercent(bonusSummary.sav)}
-              </p>
+              />
             </motion.div>
 
             <motion.div
-              whileHover={{ y: -2 }}
-              className="px-4 py-3 rounded-2xl bg-slate-900 text-white border border-slate-800 shadow-sm"
+              whileHover={{ y: -4, scale: 1.03 }}
+              transition={{ type: "spring", stiffness: 420, damping: 24 }}
+              className="px-4 py-3 rounded-2xl hover:rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 text-white border border-slate-800 shadow-md transition-all"
             >
               <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-300">
                 <TrendingUp size={12} className="text-emerald-400" /> Total
               </div>
-              <p
+              <AnimatedNumber
+                value={bonusSummary.total * 100}
+                signed
+                suffix="%"
                 className={cn(
-                  "text-lg font-extrabold font-mono tabular-nums mt-0.5",
+                  "block text-lg font-extrabold font-mono tabular-nums mt-0.5",
                   bonusSummary.total > 0
                     ? "text-emerald-400"
                     : bonusSummary.total < 0
                     ? "text-rose-400"
                     : "text-white"
                 )}
-              >
-                {formatSignedPercent(bonusSummary.total)}
-              </p>
+              />
             </motion.div>
           </div>
         </div>
@@ -662,7 +694,7 @@ export default function IndicatorsTable({
                   const tgt = targets[row.id];
 
                   return (
-                    <tr key={`data-${row.id}`} className="hover:bg-blue-50/40 transition-colors group">
+                    <tr key={`data-${row.id}`} className="row-morph group">
                       {index % 3 === 0 && (
                         <td rowSpan={3} className="py-4 px-4 align-middle border-r border-slate-100 bg-slate-50/60 text-center">
                           <div className="inline-flex flex-col items-center justify-center gap-2 py-4 px-2.5 rounded-xl bg-slate-900 text-white shadow-xs">

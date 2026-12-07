@@ -70,6 +70,71 @@ export const fetchPeriodExportMeta = async (period: string): Promise<PeriodExpor
   }
 };
 
+export interface PartnerKynEntry {
+  kyn: string;
+  nom: string;
+  etat: string;
+  hasActivity: boolean;
+}
+
+export interface PartnerKynsSummary {
+  count: number;
+  activeMonthCount: number;
+  actifCount: number;
+  kyns: PartnerKynEntry[];
+}
+
+export interface TechnicianSummaryItem {
+  kyn: string;
+  partenaire: string;
+  nom: string;
+  etat: string;
+  rdvVolume: number;
+  savVolume: number;
+  bonusRacc: number;
+  bonusSav: number;
+  bonusTotal: number;
+  hasActivity: boolean;
+  bonuses?: Record<string, any>;
+  report?: ReportResponse | null;
+}
+
+export const fetchPartnerKynsSummary = async (
+  period: string
+): Promise<Record<string, PartnerKynsSummary>> => {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/excel/partner-kyns/${encodeURIComponent(period)}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) return {};
+    return response.json();
+  } catch {
+    return {};
+  }
+};
+
+export const fetchPartnerTechnicians = async (
+  period: string,
+  partner: string,
+  configPayload?: any
+): Promise<TechnicianSummaryItem[]> => {
+  try {
+    const response = await fetch(
+      `${getApiBaseUrl()}/excel/technicians/${encodeURIComponent(period)}/${encodeURIComponent(partner)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: configPayload ? JSON.stringify(configPayload) : "{}",
+      }
+    );
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+};
+
 const sanitizeXlsxFilename = (
   rawName: string | null | undefined,
   period: string,

@@ -242,6 +242,48 @@ class ExcelExportServiceTest {
     }
 
     @Test
+    void shouldReturnMergedPartnerKynsAndTechniciansList() {
+        MonthlyReportRepository repo = mock(MonthlyReportRepository.class);
+        TechnicianMonthlyReportRepository techRepo = mock(TechnicianMonthlyReportRepository.class);
+        BonusParameterSettingsRepository settingsRepo = mock(BonusParameterSettingsRepository.class);
+        KyntusApiService kyntusApi = mock(KyntusApiService.class);
+
+        BonusCalculationService bonusService = new BonusCalculationService(repo, settingsRepo);
+        ExcelExportService exportService = new ExcelExportService(repo, bonusService);
+        PartnerKynExcelExportService service = new PartnerKynExcelExportService(
+                repo, techRepo, bonusService, exportService, kyntusApi
+        );
+
+        MonthlyReport p1 = new MonthlyReport("2026-11", "1ISSUE");
+        TechnicianMonthlyReport dbKyn1 = new TechnicianMonthlyReport("2026-11", "1ISSUE", "KYN5577");
+        dbKyn1.setSatcliOk(new IndicatorResult(14, 15, 14.0 / 15.0));
+        dbKyn1.setTnh(new IndicatorResult(0, 67, 0.0));
+
+        var prof1 = new KyntusApiService.KynTechProfile("KYN5577", "1ISSUE", "ABIDAR MOHAMED", "Actif");
+        var prof2 = new KyntusApiService.KynTechProfile("KYN5208", "1ISSUE", "ADAM AHMAD ISMAYLE", "Inactif");
+
+        when(repo.findByPeriod("2026-11")).thenReturn(List.of(p1));
+        when(techRepo.findByPeriod("2026-11")).thenReturn(List.of(dbKyn1));
+        when(kyntusApi.getAllTechProfiles()).thenReturn(Map.of("KYN5577", prof1, "KYN5208", prof2));
+        when(kyntusApi.getTechProfilesByPartner()).thenReturn(Map.of("1ISSUE", List.of(prof1, prof2)));
+
+        var summary = service.getPartnerKynsSummary("2026-11");
+        assertTrue(summary.containsKey("1ISSUE"));
+        assertEquals(2, summary.get("1ISSUE").get("count"));
+        assertEquals(1L, summary.get("1ISSUE").get("activeMonthCount"));
+
+        var techs = service.getPartnerTechnicians("2026-11", "1ISSUE", null);
+        assertEquals(2, techs.size());
+        assertEquals("KYN5577", techs.get(0).getKyn());
+        assertEquals("ABIDAR MOHAMED", techs.get(0).getNom());
+        assertEquals("Actif", techs.get(0).getEtat());
+        assertTrue(techs.get(0).isHasActivity());
+        assertEquals("KYN5208", techs.get(1).getKyn());
+        assertEquals("Inactif", techs.get(1).getEtat());
+        assertFalse(techs.get(1).isHasActivity());
+    }
+
+    @Test
     void shouldThrowWhenPeriodHasNoReports() {
         MonthlyReportRepository repo = mock(MonthlyReportRepository.class);
         BonusCalculationService bonusService = new BonusCalculationService(repo);

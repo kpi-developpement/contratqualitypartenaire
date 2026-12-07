@@ -56,6 +56,37 @@ public class ExcelController {
         return ResponseEntity.ok(partnerKynExcelExportService.getPeriodExportMeta(period));
     }
 
+    @GetMapping("/partner-kyns/{period}")
+    public ResponseEntity<?> getPartnerKynsSummary(@PathVariable String period) {
+        if (partnerKynExcelExportService == null) {
+            return ResponseEntity.ok(Map.of());
+        }
+        return ResponseEntity.ok(partnerKynExcelExportService.getPartnerKynsSummary(period));
+    }
+
+    @PostMapping("/technicians/{period}/{partenaire}")
+    public ResponseEntity<?> getPartnerTechnicians(
+            @PathVariable String period,
+            @PathVariable String partenaire,
+            @RequestBody(required = false) BonusConfigRequest configRequest
+    ) {
+        if (partnerKynExcelExportService == null) {
+            return ResponseEntity.ok(List.of());
+        }
+        return ResponseEntity.ok(partnerKynExcelExportService.getPartnerTechnicians(period, partenaire, configRequest));
+    }
+
+    @GetMapping("/technicians/{period}/{partenaire}")
+    public ResponseEntity<?> getPartnerTechniciansDefault(
+            @PathVariable String period,
+            @PathVariable String partenaire
+    ) {
+        if (partnerKynExcelExportService == null) {
+            return ResponseEntity.ok(List.of());
+        }
+        return ResponseEntity.ok(partnerKynExcelExportService.getPartnerTechnicians(period, partenaire, null));
+    }
+
     @GetMapping("/report/{period}")
     public ResponseEntity<List<MonthlyReport>> getReport(@PathVariable String period) {
         return ResponseEntity.ok(excelProcessingService.getReportsByPeriod(period));

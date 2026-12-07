@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import FileUpload from "@/components/FileUpload";
 import IndicatorsTable from "@/components/IndicatorsTable";
 import PartnerOverview from "@/components/PartnerOverview";
+import PartnerTechniciansSection from "@/components/PartnerTechniciansSection";
 import ExportModal from "@/components/ExportModal";
 import InteractiveBackground from "@/components/InteractiveBackground";
 import FadeIn from "@/components/animations/FadeIn";
@@ -54,6 +55,8 @@ import {
   calculateAllBonuses,
   fetchSavedBonusConfig,
   saveBonusConfig,
+  fetchPartnerKynsSummary,
+  PartnerKynsSummary,
 } from "@/services/api";
 import { cn } from "@/lib/utils";
 
@@ -282,10 +285,27 @@ export default function Home() {
     setTargets(cloneTargets(savedTargets));
   };
 
+  const [partnerKynsMap, setPartnerKynsMap] = useState<Record<string, PartnerKynsSummary>>({});
+  const [detailTechCounts, setDetailTechCounts] = useState<{ total: number; activeMonth: number }>({
+    total: 0,
+    activeMonth: 0,
+  });
+
+  const handleTechCountsLoaded = useCallback((total: number, activeMonth: number) => {
+    setDetailTechCounts({ total, activeMonth });
+  }, []);
+
+  const liveBonusPayload = useMemo(() => buildBonusPayload(targets), [targets]);
+
   const fetchAndCalculate = async (p: string) => {
     try {
-      const data = await fetchReport(p);
+      const [data, kynsSummary] = await Promise.all([
+        fetchReport(p),
+        fetchPartnerKynsSummary(p),
+      ]);
       setAllReports(data || []);
+      setPartnerKynsMap(kynsSummary || {});
+
       if (data && data.length > 0) {
         setIsLoadingBonuses(true);
         const payload = buildBonusPayload(targets);
@@ -313,6 +333,7 @@ export default function Home() {
       console.error(e);
       setAllReports([]);
       setOverviewBonuses({});
+      setPartnerKynsMap({});
     } finally {
       setIsLoadingBonuses(false);
     }
@@ -447,13 +468,15 @@ export default function Home() {
               className="flex items-center gap-3 cursor-pointer group"
               onClick={() => setViewState("OVERVIEW")}
             >
-              <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-sm group-hover:bg-blue-600 group-hover:scale-105 group-hover:-rotate-3 transition-all duration-300 shrink-0">
+              <div className="icon-morph w-10 h-10 rounded-xl bg-gradient-to-br from-slate-900 via-blue-900 to-indigo-900 text-white flex items-center justify-center shadow-md group-hover:from-blue-600 group-hover:to-teal-500 shrink-0">
                 <BarChart3 size={20} />
               </div>
               <div>
                 <h1 className="text-[17px] font-extrabold text-slate-950 tracking-tight leading-none flex items-center gap-1.5">
                   <span>ContratQualité</span>
-                  <span className="text-blue-600">Partenaire</span>
+                  <span className="bg-gradient-to-r from-blue-600 to-teal-600 bg-clip-text text-transparent">
+                    Partenaire
+                  </span>
                 </h1>
                 <p className="text-[11px] font-semibold text-slate-400 mt-1">
                   Pilotage RACC &amp; SAV · Référentiel Kyntus
@@ -465,11 +488,11 @@ export default function Home() {
           {/* Controls */}
           <div className="flex flex-wrap items-center gap-2">
             {/* Period Stepper & Picker */}
-            <div className="flex items-center bg-slate-50/90 rounded-xl border border-slate-200/90 hover:border-blue-300 transition-colors overflow-hidden">
+            <div className="flex items-center bg-slate-50/90 rounded-xl border border-slate-200/90 hover:border-blue-400 hover:shadow-xs transition-all overflow-hidden">
               <button
                 type="button"
                 onClick={() => handlePeriodChange(shiftYearMonth(period, -1))}
-                className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 active:scale-95 transition-all cursor-pointer"
+                className="p-2 text-slate-500 hover:text-blue-700 hover:bg-blue-50 active:scale-90 transition-all cursor-pointer"
                 title="Mois précédent"
                 aria-label="Mois précédent"
               >
@@ -487,7 +510,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => handlePeriodChange(shiftYearMonth(period, 1))}
-                className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/60 active:scale-95 transition-all cursor-pointer"
+                className="p-2 text-slate-500 hover:text-blue-700 hover:bg-blue-50 active:scale-90 transition-all cursor-pointer"
                 title="Mois suivant"
                 aria-label="Mois suivant"
               >
@@ -501,7 +524,7 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => setIsPartnerDropdownOpen(!isPartnerDropdownOpen)}
-                  className="flex items-center gap-2 bg-white px-3.5 py-2 rounded-xl border border-slate-200 hover:border-blue-400 transition-all cursor-pointer shadow-2xs"
+                  className="morph-control flex items-center gap-2 bg-white px-3.5 py-2 rounded-xl border border-slate-200 hover:border-blue-400 cursor-pointer shadow-2xs"
                 >
                   <span className="font-bold text-slate-400 text-[10px] uppercase tracking-wider">Vue</span>
                   <span className="font-bold text-slate-900 text-xs max-w-[140px] truncate">
@@ -546,7 +569,7 @@ export default function Home() {
                                 "w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-all text-left cursor-pointer",
                                 selectedPartner === p && viewState === "DETAIL"
                                   ? "bg-blue-50 text-blue-700"
-                                  : "text-slate-700 hover:bg-slate-50"
+                                  : "text-slate-700 hover:bg-blue-50/50 hover:translate-x-0.5"
                               )}
                             >
                               <span className="truncate flex items-center gap-2 pr-2">
@@ -591,7 +614,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setIsExportModalOpen(true)}
-              className="btn-sheen flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 active:scale-[0.97] text-white shadow-[0_6px_18px_-6px_rgba(16,185,129,0.5)] transition-all cursor-pointer"
+              className="btn-sheen morph-control flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-[0_6px_18px_-6px_rgba(16,185,129,0.55)] cursor-pointer"
               title="Exporter un classeur Excel (.xlsx) complet par période"
             >
               <FileSpreadsheet size={15} />
@@ -603,10 +626,10 @@ export default function Home() {
               type="button"
               onClick={() => setShowUploads(!showUploads)}
               className={cn(
-                "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all active:scale-[0.97] cursor-pointer border",
+                "morph-control flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer border",
                 showUploads
                   ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
-                  : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300"
+                  : "bg-white border-slate-200 text-slate-700 hover:bg-blue-50/50 hover:border-blue-300"
               )}
             >
               <DatabaseZap size={14} className={showUploads ? "text-blue-400" : "text-blue-600"} />
@@ -626,7 +649,7 @@ export default function Home() {
               type="button"
               onClick={handleDeletePeriod}
               disabled={isDeleting || !hasData}
-              className="p-2 bg-white rounded-xl border border-slate-200 text-rose-500 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-300 active:scale-95 transition-all disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              className="morph-control p-2 bg-white rounded-xl border border-slate-200 text-rose-500 hover:bg-rose-500 hover:text-white hover:border-rose-500 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
               title="Purger les données de la période"
             >
               {isDeleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
@@ -951,6 +974,7 @@ export default function Home() {
                 period={period}
                 allReports={allReports}
                 overviewBonuses={overviewBonuses}
+                partnerKynsMap={partnerKynsMap}
                 onPartnerSelect={handlePartnerClick}
                 onOpenExportModal={() => setIsExportModalOpen(true)}
               />
@@ -964,14 +988,15 @@ export default function Home() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-6"
             >
-              <div className="mb-4 flex items-center justify-between">
+              <div className="flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => setViewState("OVERVIEW")}
-                  className="group inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/90 backdrop-blur-md border border-slate-200 shadow-2xs text-xs text-slate-700 font-bold hover:bg-slate-900 hover:text-white hover:border-slate-900 active:scale-[0.97] transition-all cursor-pointer"
+                  className="morph-control group inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/90 backdrop-blur-md border border-slate-200 shadow-2xs text-xs text-slate-700 font-bold hover:bg-slate-900 hover:text-white hover:border-slate-900 cursor-pointer"
                 >
-                  <ArrowLeft size={14} className="group-hover:-translate-x-0.5 transition-transform" />
+                  <ArrowLeft size={14} className="group-hover:-translate-x-1 transition-transform" />
                   <span>Retour à la vue d&apos;ensemble</span>
                 </button>
               </div>
@@ -988,10 +1013,19 @@ export default function Home() {
                 modifiedCount={modifiedIndicatorsCount}
                 isSavingTargets={isSavingTargets}
                 lastSavedAt={lastSavedAt}
+                techniciansCount={detailTechCounts.total}
+                activeMonthTechCount={detailTechCounts.activeMonth}
                 onSaveTargets={handleSaveTargets}
                 onDiscardChanges={handleDiscardChanges}
                 onResetTargets={() => setTargets(cloneTargets(DEFAULT_TARGETS))}
                 onOpenExportModal={() => setIsExportModalOpen(true)}
+              />
+
+              <PartnerTechniciansSection
+                period={period}
+                partner={selectedPartner}
+                configPayload={liveBonusPayload}
+                onCountLoaded={handleTechCountsLoaded}
               />
             </motion.div>
           )}

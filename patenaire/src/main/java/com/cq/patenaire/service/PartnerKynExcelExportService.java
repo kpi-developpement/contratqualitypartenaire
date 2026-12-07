@@ -3,6 +3,7 @@ package com.cq.patenaire.service;
 import com.cq.patenaire.dto.BonusConfigRequest;
 import com.cq.patenaire.dto.BonusResultItem;
 import com.cq.patenaire.dto.IndicatorResult;
+import com.cq.patenaire.dto.TechnicianSummaryDto;
 import com.cq.patenaire.entity.KpiReportData;
 import com.cq.patenaire.entity.MonthlyReport;
 import com.cq.patenaire.entity.TechnicianMonthlyReport;
@@ -12,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.xssf.usermodel.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -22,9 +24,7 @@ import java.util.*;
 
 /**
  * Generates the dedicated 2-sheet ("RACC" and "SAV") Partner + KYN hierarchical
- * Excel matrix export:
- * - Vertical axis: TOTAL -> Partner -> nested collapsible KYN rows
- * - Horizontal axis: Entité | B. TOT. | [Indicator: NUM | DENUM | RÉSULTAT | BONUS] × N
+ * Excel matrix export, and provides per-partner KYN directory & performance APIs.
  */
 @Slf4j
 @Service
@@ -34,6 +34,7 @@ public class PartnerKynExcelExportService {
     private final TechnicianMonthlyReportRepository techReportRepository;
     private final BonusCalculationService bonusCalculationService;
     private final ExcelExportService excelExportService;
+    private final KyntusApiService kyntusApiService;
 
     public PartnerKynExcelExportService(
             MonthlyReportRepository monthlyReportRepository,
@@ -41,10 +42,22 @@ public class PartnerKynExcelExportService {
             BonusCalculationService bonusCalculationService,
             ExcelExportService excelExportService
     ) {
+        this(monthlyReportRepository, techReportRepository, bonusCalculationService, excelExportService, null);
+    }
+
+    @Autowired
+    public PartnerKynExcelExportService(
+            MonthlyReportRepository monthlyReportRepository,
+            TechnicianMonthlyReportRepository techReportRepository,
+            BonusCalculationService bonusCalculationService,
+            ExcelExportService excelExportService,
+            KyntusApiService kyntusApiService
+    ) {
         this.monthlyReportRepository = monthlyReportRepository;
         this.techReportRepository = techReportRepository;
         this.bonusCalculationService = bonusCalculationService;
         this.excelExportService = excelExportService;
+        this.kyntusApiService = kyntusApiService;
     }
 
     private record IndicatorCol(
@@ -103,6 +116,198 @@ public class PartnerKynExcelExportService {
         meta.put("kynCount", kynCount);
         meta.put("hasData", !reports.isEmpty());
         return meta;
+    }
+
+    /**
+     * Returns a lightweight per-partner KYN directory map for the overview table/cards,
+     * merging period DB technician records with the live Kyntus technician directory so
+     * every partner's KYNs are visible immediately.
+     */
+    public Map<String, Map<String, Object>> getPartnerKynsSummary(String period) {
+        List<MonthlyReport> reports = monthlyReportRepository.findByPeriod(period);
+        List<TechnicianMonthlyReport> techReports = techReportRepository != null
+                ? techReportRepository.findByPeriod(period)
+                : Collections.emptyList();
+
+        Map<String, KyntusApiService.KynTechProfile> allProfiles = kyntusApiService != null
+                ? kyntusApiService.getAllTechProfiles()
+                : Collections.emptyMap();
+        Map<String, List<KyntusApiService.KynTechProfile>> profilesByPartner = kyntusApiService != null
+                ? kyntusApiService.getTechProfilesByPartner()
+                : Collections.emptyMap();
+
+        // Collect all partner names present in this period
+        Set<String> partnerNames = new LinkedHashSet<>();
+        for (MonthlyReport r : reports) {
+            String p = (r.getPartenaire() == null || r.getPartenaire().isBlank()) ? "GLOBAL" : r.getPartenaire();
+            if (!"GLOBAL".equalsIgnoreCase(p)) partnerNames.add(p);
+        }
+
+        // Index period DB tech reports by partner -> kyn
+        Map<String, Map<String, TechnicianMonthlyReport>> dbTechByPartner = new HashMap<>();
+        for (TechnicianMonthlyReport t : techReports) {
+            String p = (t.getPartenaire() == null || t.getPartenaire().isBlank()) ? "INCONNU" : t.getPartenaire();
+            partnerNames.add(p);
+            if (t.getKyn() != null && !t.getKyn().isBlank()) {
+                dbTechByPartner.computeIfAbsent(p, k -> new LinkedHashMap<>()).put(t.getKyn().toUpperCase(), t);
+            }
+        }
+
+        Map<String, Map<String, Object>> result = new LinkedHashMap<>();
+        for (String partner : partnerNames) {
+            Map<String, Map<String, Object>> kynEntries = new LinkedHashMap<>();
+            Map<String, TechnicianMonthlyReport> dbMap = dbTechByPartner.getOrDefault(partner, Collections.emptyMap());
+
+            // 1. Add KYNs active in this period's uploaded files first
+            for (Map.Entry<String, TechnicianMonthlyReport> e : dbMap.entrySet()) {
+                String kyn = e.getKey();
+                TechnicianMonthlyReport tr = e.getValue();
+                boolean hasActivity = hasAnyDataForColumns(tr, RACC_COLUMNS) || hasAnyDataForColumns(tr, SAV_COLUMNS);
+                KyntusApiService.KynTechProfile prof = allProfiles.get(kyn);
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("kyn", kyn);
+                item.put("nom", prof != null ? prof.nomComplet() : "");
+                item.put("etat", prof != null ? prof.etat() : "Actif");
+                item.put("hasActivity", hasActivity);
+                kynEntries.put(kyn, item);
+            }
+
+            // 2. Merge registered KYNs from Kyntus API directory for this partner
+            List<KyntusApiService.KynTechProfile> dirList = profilesByPartner.getOrDefault(partner, Collections.emptyList());
+            for (KyntusApiService.KynTechProfile prof : dirList) {
+                kynEntries.computeIfAbsent(prof.kyn().toUpperCase(), k -> {
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("kyn", k);
+                    item.put("nom", prof.nomComplet());
+                    item.put("etat", prof.etat());
+                    item.put("hasActivity", false);
+                    return item;
+                });
+            }
+
+            List<Map<String, Object>> sortedList = new ArrayList<>(kynEntries.values());
+            sortedList.sort((a, b) -> {
+                boolean aAct = Boolean.TRUE.equals(a.get("hasActivity"));
+                boolean bAct = Boolean.TRUE.equals(b.get("hasActivity"));
+                if (aAct != bAct) return aAct ? -1 : 1;
+                boolean aStat = "Actif".equalsIgnoreCase(String.valueOf(a.get("etat")));
+                boolean bStat = "Actif".equalsIgnoreCase(String.valueOf(b.get("etat")));
+                if (aStat != bStat) return aStat ? -1 : 1;
+                return String.valueOf(a.get("kyn")).compareToIgnoreCase(String.valueOf(b.get("kyn")));
+            });
+
+            long monthActiveCount = sortedList.stream().filter(x -> Boolean.TRUE.equals(x.get("hasActivity"))).count();
+            long actifStatusCount = sortedList.stream().filter(x -> "Actif".equalsIgnoreCase(String.valueOf(x.get("etat")))).count();
+
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("count", sortedList.size());
+            summary.put("activeMonthCount", monthActiveCount);
+            summary.put("actifCount", actifStatusCount);
+            summary.put("kyns", sortedList);
+            result.put(partner, summary);
+        }
+        return result;
+    }
+
+    /**
+     * Returns detailed technician (KYN) metrics, names, status, volumes, and bonuses
+     * for a specific partner (or "GLOBAL" for all partners) in the given period.
+     */
+    public List<TechnicianSummaryDto> getPartnerTechnicians(
+            String period,
+            String partenaire,
+            BonusConfigRequest configRequest
+    ) {
+        boolean isGlobalScope = "GLOBAL".equalsIgnoreCase(partenaire);
+        BonusConfigRequest effectiveConfig = excelExportService.ensureConfig(configRequest);
+
+        List<TechnicianMonthlyReport> periodTechs = techReportRepository != null
+                ? techReportRepository.findByPeriod(period)
+                : Collections.emptyList();
+
+        Map<String, KyntusApiService.KynTechProfile> allProfiles = kyntusApiService != null
+                ? kyntusApiService.getAllTechProfiles()
+                : Collections.emptyMap();
+        Map<String, List<KyntusApiService.KynTechProfile>> profilesByPartner = kyntusApiService != null
+                ? kyntusApiService.getTechProfilesByPartner()
+                : Collections.emptyMap();
+
+        Map<String, TechnicianSummaryDto> byKyn = new LinkedHashMap<>();
+
+        // 1. Populate all KYNs with uploaded period metrics
+        for (TechnicianMonthlyReport t : periodTechs) {
+            String p = (t.getPartenaire() == null || t.getPartenaire().isBlank()) ? "INCONNU" : t.getPartenaire();
+            if (!isGlobalScope && !p.equalsIgnoreCase(partenaire)) continue;
+
+            String kyn = (t.getKyn() == null || t.getKyn().isBlank()) ? "SANS_KYN" : t.getKyn().toUpperCase();
+            KyntusApiService.KynTechProfile prof = allProfiles.get(kyn);
+
+            Map<String, BonusResultItem> bonuses = bonusCalculationService.calculateBonusForReport(t, effectiveConfig);
+            double bonusRacc = 0.0;
+            double bonusSav = 0.0;
+            for (IndicatorCol col : RACC_COLUMNS) {
+                BonusResultItem bi = bonuses.get(col.id());
+                if (bi != null) bonusRacc += bi.getBonusCalcule();
+            }
+            for (IndicatorCol col : SAV_COLUMNS) {
+                BonusResultItem bi = bonuses.get(col.id());
+                if (bi != null) bonusSav += bi.getBonusCalcule();
+            }
+
+            int rdvVol = t.getTnh() != null ? t.getTnh().getDenum() : 0;
+            int savVol = t.getSavPerf() != null ? t.getSavPerf().getDenum() : 0;
+            boolean hasActivity = hasAnyDataForColumns(t, RACC_COLUMNS) || hasAnyDataForColumns(t, SAV_COLUMNS);
+
+            byKyn.put(kyn, new TechnicianSummaryDto(
+                    kyn,
+                    p,
+                    prof != null ? prof.nomComplet() : "",
+                    prof != null ? prof.etat() : "Non renseigné",
+                    rdvVol,
+                    savVol,
+                    bonusRacc,
+                    bonusSav,
+                    bonusRacc + bonusSav,
+                    hasActivity,
+                    bonuses,
+                    t
+            ));
+        }
+
+        // 2. For a specific partner, also include any registered KYN from Kyntus directory not yet in DB for this period
+        if (!isGlobalScope) {
+            List<KyntusApiService.KynTechProfile> dirList = profilesByPartner.getOrDefault(partenaire, Collections.emptyList());
+            for (KyntusApiService.KynTechProfile prof : dirList) {
+                String kyn = prof.kyn().toUpperCase();
+                byKyn.computeIfAbsent(kyn, k -> new TechnicianSummaryDto(
+                        k,
+                        partenaire,
+                        prof.nomComplet(),
+                        prof.etat(),
+                        0,
+                        0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        false,
+                        Collections.emptyMap(),
+                        null
+                ));
+            }
+        }
+
+        List<TechnicianSummaryDto> list = new ArrayList<>(byKyn.values());
+        list.sort((a, b) -> {
+            if (a.isHasActivity() != b.isHasActivity()) return a.isHasActivity() ? -1 : 1;
+            boolean aActif = "Actif".equalsIgnoreCase(a.getEtat());
+            boolean bActif = "Actif".equalsIgnoreCase(b.getEtat());
+            if (aActif != bActif) return aActif ? -1 : 1;
+            int volCmp = Integer.compare(b.getRdvVolume() + b.getSavVolume(), a.getRdvVolume() + a.getSavVolume());
+            if (volCmp != 0) return volCmp;
+            return a.getKyn().compareToIgnoreCase(b.getKyn());
+        });
+
+        return list;
     }
 
     public byte[] generatePartnerKynWorkbook(String period, BonusConfigRequest configRequest) throws IOException {

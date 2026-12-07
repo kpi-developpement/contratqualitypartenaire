@@ -83,12 +83,12 @@ export default function FileUpload({
       <div
         onMouseMove={handleCardMouseMove}
         className={cn(
-          "spotlight-card relative group flex flex-col justify-between w-full h-full min-h-[212px] p-5 rounded-2xl transition-all duration-300 border backdrop-blur-md",
+          "spotlight-card relative group flex flex-col justify-between w-full h-full min-h-[212px] p-5 rounded-2xl hover:rounded-3xl transition-all duration-300 border backdrop-blur-xl",
           selectedFile
-            ? "bg-blue-50/80 border-blue-400 shadow-[0_14px_30px_-10px_rgba(37,99,235,0.22)]"
+            ? "bg-blue-50/85 border-blue-400 shadow-[0_16px_34px_-10px_rgba(37,99,235,0.26)]"
             : isSynchronized || justUploaded
-            ? "bg-white/90 border-emerald-200/95 hover:border-emerald-400 shadow-xs hover:shadow-[0_16px_34px_-12px_rgba(16,185,129,0.2)] cursor-pointer"
-            : "bg-white/85 border-slate-200/85 hover:border-blue-400/90 shadow-xs hover:shadow-[0_16px_34px_-12px_rgba(37,99,235,0.16)] cursor-pointer",
+            ? "bg-white/90 border-emerald-200/95 hover:border-emerald-400 shadow-xs hover:shadow-[0_20px_40px_-12px_rgba(16,185,129,0.25)] cursor-pointer"
+            : "bg-white/85 border-slate-200/85 hover:border-blue-400/95 shadow-xs hover:shadow-[0_20px_40px_-12px_rgba(37,99,235,0.22)] cursor-pointer",
           isDragging && "border-blue-500 bg-blue-50/90 ring-4 ring-blue-500/15 scale-[1.02]"
         )}
         onDragOver={(e) => {
@@ -108,14 +108,14 @@ export default function FileUpload({
         {/* Top status accent line */}
         <div
           className={cn(
-            "absolute inset-x-0 top-0 h-[2.5px] transition-opacity duration-300",
+            "absolute inset-x-0 top-0 h-[3px] group-hover:h-[4px] transition-all duration-300",
             isUploading
               ? "bg-blue-500 opacity-100 progress-shimmer"
               : isSynchronized || justUploaded
-              ? "bg-emerald-500 opacity-90"
+              ? "bg-gradient-to-r from-emerald-500 to-teal-500 opacity-95"
               : selectedFile
-              ? "bg-blue-500 opacity-100"
-              : "bg-blue-500 opacity-0 group-hover:opacity-100"
+              ? "bg-gradient-to-r from-blue-500 to-indigo-500 opacity-100"
+              : "bg-gradient-to-r from-blue-500 to-cyan-500 opacity-0 group-hover:opacity-100"
           )}
         />
 
@@ -131,12 +131,12 @@ export default function FileUpload({
         <div className="flex items-start justify-between gap-2 relative z-10">
           <div
             className={cn(
-              "p-3 rounded-xl border transition-all duration-300 transform-gpu group-hover:scale-110 group-hover:-rotate-3",
+              "icon-morph p-3 rounded-xl border",
               selectedFile
                 ? "bg-white border-blue-200 text-blue-600 shadow-xs"
                 : isSynchronized || justUploaded
-                ? "bg-emerald-50/90 border-emerald-200/90 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600"
-                : "bg-slate-50 border-slate-200/70 text-slate-600 group-hover:bg-blue-600 group-hover:border-blue-600 group-hover:text-white group-hover:shadow-sm"
+                ? "bg-emerald-50/90 border-emerald-200/90 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600 group-hover:shadow-md"
+                : "bg-slate-50 border-slate-200/70 text-slate-600 group-hover:bg-gradient-to-br group-hover:from-blue-600 group-hover:to-indigo-600 group-hover:border-blue-600 group-hover:text-white group-hover:shadow-md"
             )}
           >
             {icon}

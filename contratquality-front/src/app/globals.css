@@ -7,8 +7,8 @@
 
 :root {
   color-scheme: light;
-  --surface-canvas: #f1f5fb;
-  --surface-card: rgba(255, 255, 255, 0.86);
+  --surface-canvas: #eef3fb;
+  --surface-card: rgba(255, 255, 255, 0.84);
   --border-subtle: rgba(15, 23, 42, 0.085);
 }
 
@@ -25,26 +25,95 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Surface glassmorphique élevée avec reflet interne subtil */
+/* Surface glassmorphique prismatique avec reflet interne lumineux */
 .surface-card {
   background-color: var(--surface-card);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(22px) saturate(1.2);
+  -webkit-backdrop-filter: blur(22px) saturate(1.2);
   border: 1px solid var(--border-subtle);
   box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.85),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
     0 1px 2px rgba(15, 23, 42, 0.03),
-    0 12px 32px -12px rgba(15, 23, 42, 0.08);
+    0 14px 36px -14px rgba(15, 23, 42, 0.09);
   transition:
-    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 240ms ease,
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms ease,
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 260ms ease;
 }
 
-/* Spotlight interactif piloté par la souris sur les cartes */
+/* Morphing interactif sur chaque élément cliquable (changement fluide de forme, ombre et élévation) */
+.morph-control {
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 200ms ease;
+}
+.morph-control:hover {
+  transform: translateY(-2px) scale(1.025);
+  border-radius: 9999px;
+  box-shadow: 0 12px 26px -10px rgba(37, 99, 235, 0.28);
+}
+.morph-control:active {
+  transform: translateY(0) scale(0.96);
+}
+
+/* Morphing des conteneurs d'icônes (carré arrondi -> squircle / cercle doux + rotation) */
+.icon-morph {
+  transition:
+    transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 240ms ease,
+    color 240ms ease,
+    box-shadow 280ms ease;
+}
+.group:hover .icon-morph,
+.icon-morph:hover {
+  border-radius: 9999px;
+  transform: scale(1.12) rotate(-6deg);
+}
+
+/* Badge / chip KYN qui change de forme et s'illumine au survol */
+.kyn-chip {
+  transition:
+    transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 240ms ease;
+}
+.kyn-chip:hover {
+  transform: translateY(-2px) scale(1.07);
+  border-radius: 9999px;
+  box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.35);
+}
+
+/* Ligne de tableau interactive avec glissement fluide et barre d'accentuation */
+.row-morph {
+  position: relative;
+  transition:
+    background-color 220ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease;
+}
+.row-morph:hover {
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.065) 0%, rgba(14, 165, 233, 0.045) 55%, rgba(16, 185, 129, 0.04) 100%);
+  box-shadow: inset 3px 0 0 0 #2563eb;
+}
+
+/* Spotlight interactif multicolore piloté par la souris sur les cartes */
 .spotlight-card {
   position: relative;
   overflow: hidden;
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms ease,
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .spotlight-card::after {
   content: "";
@@ -54,10 +123,11 @@ body {
   opacity: 0;
   transition: opacity 280ms ease;
   background: radial-gradient(
-    340px circle at var(--spot-x, 50%) var(--spot-y, 50%),
-    rgba(37, 99, 235, 0.085),
-    rgba(16, 185, 129, 0.03) 45%,
-    transparent 75%
+    360px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    rgba(37, 99, 235, 0.12),
+    rgba(14, 165, 233, 0.065) 38%,
+    rgba(16, 185, 129, 0.04) 60%,
+    transparent 78%
   );
 }
 .spotlight-card:hover::after {
@@ -73,21 +143,21 @@ body {
   content: "";
   position: absolute;
   top: 0;
-  left: -110%;
+  left: -120%;
   width: 65%;
   height: 100%;
   background: linear-gradient(
     110deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.36) 50%,
     transparent 100%
   );
   transform: skewX(-20deg);
-  transition: left 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: left 540ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 .btn-sheen:hover::before {
-  left: 145%;
+  left: 150%;
 }
 
 /* Shimmer doux sur les barres de progression */
@@ -108,8 +178,8 @@ body {
   position: absolute;
   inset: 0;
   width: 45%;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
-  animation: shimmerSlide 2.6s infinite ease-in-out;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: shimmerSlide 2.4s infinite ease-in-out;
 }
 
 /* Masquer les flèches natives sur les champs numériques des seuils */
@@ -122,7 +192,7 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* Scrollbar fine et discrète */
+/* Scrollbar fine et élégante */
 .custom-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -131,9 +201,9 @@ input[type="number"] {
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.38);
+  background: rgba(148, 163, 184, 0.42);
   border-radius: 9999px;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.6);
+  background: rgba(37, 99, 235, 0.55);
 }
