@@ -1,23 +1,23 @@
 # Project: contratqualitypartenaire
-_llm_extractor v3.0 · 2026-11-28 12:29 · 13 files · ~6,470 tokens_
+_llm_extractor v3.0 · 2026-12-07 12:55 · 15 files · ~8,204 tokens_
 
 > **How to read:** comments and import/using/package lines are stripped; files marked `[sig]` show signatures only: `{ … }` / `...` = body omitted; `[omitted]` = exists in the project but left out (token budget); `***` = redacted secret.
 
 ## Overview
 **Stack:** Next.js 16, React 19, Three.js, R3F, Tailwind, TypeScript, Framer Motion
-**Files:** java 21, tsx 11, md 4, ts 4, yaml 3, dockerfile 2, js 2, json 2, xml 2, css 1, properties 1
+**Files:** java 25, tsx 11, md 4, ts 4, yaml 3, dockerfile 2, js 2, json 2, xml 2, css 1, properties 1
 **Manifests:**
 - `contratquality-front/package.json` — scripts: dev=`next dev -p 3118` | build=`next build` | start=`next start -p 3118` | lint=`next lint` · deps: @react-three/drei@10.7.8, @react-three/fiber@9.7.0, @types/three@0.186.0, clsx@2.1.1, framer-motion@13.3.0, lucide-react@1.46.0, next@16.3.5, react@19.2.8, react-dom@19.2.8, tailwind-merge@3.7.0, three@0.186.0 · devDeps: @tailwindcss/postcss, @types/node, @types/react, @types/react-dom, eslint, eslint-config-next, tailwindcss, typescript
 
 ### API endpoints
 - **BonusController**: GET /api/v1/bonus/config (getSavedBonusConfig) · PUT /api/v1/bonus/config (saveBonusConfig) · DELETE /api/v1/bonus/config (resetBonusConfig) · POST /api/v1/bonus/calculate/{period}/{partenaire} (calculateBonus) · POST /api/v1/bonus/calculate-all/{period} (calculateAllBonus)
-- **ExcelController**: GET /api/v1/excel/periods (getAvailablePeriods) · GET /api/v1/excel/report/{period} (getReport) · POST /api/v1/excel/export/{period} (exportPeriodExcel) · GET /api/v1/excel/export/{period} (exportPeriodExcelDefault) · DELETE /api/v1/excel/report/{period} (deleteReport) · POST /api/v1/excel/upload/rang (uploadRangFile) · POST /api/v1/excel/upload/satcli (uploadSatcliFile) · POST /api/v1/excel/upload/plainte (uploadPlainteFile) · POST /api/v1/excel/upload/pto (uploadPtoFile) · POST /api/v1/excel/upload/cadrage (uploadCadrageFile) · POST /api/v1/excel/upload/gemnok (uploadGemNokFile) · POST /api/v1/excel/upload/audit (uploadAuditFile) · POST /api/v1/excel/upload/ree (uploadReeFile) · POST /api/v1/excel/upload/sav (uploadSavFile)
+- **ExcelController**: GET /api/v1/excel/periods (getAvailablePeriods) · GET /api/v1/excel/period-meta/{period} (getPeriodMeta) · GET /api/v1/excel/report/{period} (getReport) · POST /api/v1/excel/export/{period} (exportPeriodExcel) · GET /api/v1/excel/export/{period} (exportPeriodExcelDefault) · POST /api/v1/excel/export-kyn/{period} (exportPeriodPartnerKynExcel) · GET /api/v1/excel/export-kyn/{period} (exportPeriodPartnerKynExcelDefault) · DELETE /api/v1/excel/report/{period} (deleteReport) · POST /api/v1/excel/upload/rang (uploadRangFile) · POST /api/v1/excel/upload/satcli (uploadSatcliFile) · POST /api/v1/excel/upload/plainte (uploadPlainteFile) · POST /api/v1/excel/upload/pto (uploadPtoFile) · POST /api/v1/excel/upload/cadrage (uploadCadrageFile) · POST /api/v1/excel/upload/gemnok (uploadGemNokFile) · POST /api/v1/excel/upload/audit (uploadAuditFile) · POST /api/v1/excel/upload/ree (uploadReeFile) · POST /api/v1/excel/upload/sav (uploadSavFile)
 
 ### Front routes
 - pages: `/`
 
 ### Data models
-BonusParameterSettings, MonthlyReport
+BonusParameterSettings, MonthlyReport, TechnicianMonthlyReport
 
 ## Structure
 ```
@@ -55,13 +55,16 @@ contratqualitypartenaire/
           dto/ (6 files omitted)
           entity/
             BonusParameterSettings.java
+            KpiReportData.java
             MonthlyReport.java [sig]
-          repository/ (2 files omitted)
+            TechnicianMonthlyReport.java [sig]
+          repository/ (3 files omitted)
           service/
             BonusCalculationService.java [sig]
             KyntusApiService.java [sig]
             ExcelExportService.java [omitted]
             ExcelProcessingService.java [omitted]
+            PartnerKynExcelExportService.java [omitted]
           PatenaireApplication.java
         resources/ (1 files omitted)
       test/java/com/cq/patenaire/service/ (2 files omitted)
@@ -266,9 +269,34 @@ export const deleteReport = async (period: string) => { … };
 
 export const fetchAvailablePeriods = async (): Promise<string[]> => { … };
 
-const sanitizeXlsxFilename = (rawName: string | null | undefined, period: string): string => { … };
+export interface PeriodExportMeta {
+  period: string;
+  partnerCount: number;
+  kynCount: number;
+  hasData: boolean;
+}
+
+export const fetchPeriodExportMeta = async (period: string): Promise<PeriodExportMeta | null> => { … };
+
+const sanitizeXlsxFilename = (
+  rawName: string | null | undefined,
+  period: string,
+  prefix = "ContratQualite_Complet_"
+): string => { … };
+
+const downloadExcelFromEndpoint = async (
+  endpointPath: string,
+  period: string,
+  fallbackPrefix: string,
+  configPayload?: any
+): Promise<{ … }> => { … };
 
 export const exportPeriodExcel = async (
+  period: string,
+  configPayload?: any
+): Promise<{ … }> => { … };
+
+export const exportPeriodKynExcel = async (
   period: string,
   configPayload?: any
 ): Promise<{ … }> => { … };
@@ -431,12 +459,22 @@ public class ExcelController {
 
     private final ExcelProcessingService excelProcessingService;
     private final ExcelExportService excelExportService;
+    private final PartnerKynExcelExportService partnerKynExcelExportService;
+
+    public ExcelController(ExcelProcessingService excelProcessingService, ExcelExportService excelExportService) { … }
 
     @Autowired
-    public ExcelController(ExcelProcessingService excelProcessingService, ExcelExportService excelExportService) { … }
+    public ExcelController(
+            ExcelProcessingService excelProcessingService,
+            ExcelExportService excelExportService,
+            PartnerKynExcelExportService partnerKynExcelExportService
+    ) { … }
 
     @GetMapping("/periods")
     public ResponseEntity<List<String>> getAvailablePeriods() { … }
+
+    @GetMapping("/period-meta/{period}")
+    public ResponseEntity<Map<String, Object>> getPeriodMeta(@PathVariable String period) { … }
 
     @GetMapping("/report/{period}")
     public ResponseEntity<List<MonthlyReport>> getReport(@PathVariable String period) { … }
@@ -450,7 +488,16 @@ public class ExcelController {
     @GetMapping("/export/{period}")
     public ResponseEntity<?> exportPeriodExcelDefault(@PathVariable String period) { … }
 
-    private ResponseEntity<?> buildExportResponse(String period, BonusConfigRequest configRequest) { … }
+    @PostMapping("/export-kyn/{period}")
+    public ResponseEntity<?> exportPeriodPartnerKynExcel(
+            @PathVariable String period,
+            @RequestBody(required = false) BonusConfigRequest configRequest
+    ) { … }
+
+    @GetMapping("/export-kyn/{period}")
+    public ResponseEntity<?> exportPeriodPartnerKynExcelDefault(@PathVariable String period) { … }
+
+    private ResponseEntity<?> buildExportResponse(String period, BonusConfigRequest configRequest, boolean partnerKynMode) { … }
 
     @DeleteMapping("/report/{period}")
     public ResponseEntity<?> deleteReport(@PathVariable String period) { … }
@@ -509,12 +556,68 @@ public class BonusParameterSettings {
 }
 ```
 
+### patenaire/src/main/java/com/cq/patenaire/entity/KpiReportData.java
+```java
+public interface KpiReportData {
+
+    Map<String, Map<String, IndicatorResult>> getPerfRang1();
+    void setPerfRang1(Map<String, Map<String, IndicatorResult>> perfRang1);
+
+    Map<String, IndicatorResult> getPerfRang2();
+    void setPerfRang2(Map<String, IndicatorResult> perfRang2);
+
+    IndicatorResult getTnh();
+    void setTnh(IndicatorResult tnh);
+
+    IndicatorResult getSatcliOk();
+    void setSatcliOk(IndicatorResult satcliOk);
+
+    IndicatorResult getSatcliNok();
+    void setSatcliNok(IndicatorResult satcliNok);
+
+    IndicatorResult getTauxPlainte();
+    void setTauxPlainte(IndicatorResult tauxPlainte);
+
+    IndicatorResult getIncoherencePto();
+    void setIncoherencePto(IndicatorResult incoherencePto);
+
+    IndicatorResult getCadrage();
+    void setCadrage(IndicatorResult cadrage);
+
+    IndicatorResult getGemNok();
+    void setGemNok(IndicatorResult gemNok);
+
+    IndicatorResult getAudit();
+    void setAudit(IndicatorResult audit);
+
+    IndicatorResult getRee();
+    void setRee(IndicatorResult ree);
+
+    IndicatorResult getSavSatcli();
+    void setSavSatcli(IndicatorResult savSatcli);
+
+    IndicatorResult getSavSecurisation();
+    void setSavSecurisation(IndicatorResult savSecurisation);
+
+    IndicatorResult getSavTnh();
+    void setSavTnh(IndicatorResult savTnh);
+
+    IndicatorResult getSavCcr();
+    void setSavCcr(IndicatorResult savCcr);
+
+    IndicatorResult getSavPerf();
+    void setSavPerf(IndicatorResult savPerf);
+
+    void initDefaults();
+}
+```
+
 ### patenaire/src/main/java/com/cq/patenaire/entity/MonthlyReport.java · signatures only
 ```java
 @Data
 @Entity
 @Table(name = "monthly_reports")
-public class MonthlyReport {
+public class MonthlyReport implements KpiReportData {
 
     @Id
     private String id;
@@ -594,6 +697,99 @@ public class MonthlyReport {
 }
 ```
 
+### patenaire/src/main/java/com/cq/patenaire/entity/TechnicianMonthlyReport.java · signatures only
+```java
+@Data
+@Entity
+@Table(
+        name = "technician_monthly_reports",
+        indexes = {
+                @Index(name = "idx_tech_monthly_period", columnList = "period"),
+                @Index(name = "idx_tech_monthly_period_partner", columnList = "period, partenaire")
+        }
+)
+public class TechnicianMonthlyReport implements KpiReportData {
+
+    @Id
+    private String id;
+
+    private String period;
+    private String partenaire;
+    private String kyn;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private Map<String, Map<String, IndicatorResult>> perfRang1 = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private Map<String, IndicatorResult> perfRang2 = new HashMap<>();
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult tnh;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult satcliOk;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult satcliNok;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult tauxPlainte;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult incoherencePto;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult cadrage;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult gemNok;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult audit;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult ree;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult savSatcli;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult savSecurisation;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult savTnh;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult savCcr;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private IndicatorResult savPerf;
+
+    public TechnicianMonthlyReport() { … }
+
+    public TechnicianMonthlyReport(String period, String partenaire, String kyn) { … }
+
+    @Override
+    public void initDefaults() { … }
+}
+```
+
 ### patenaire/src/main/java/com/cq/patenaire/service/BonusCalculationService.java · signatures only
 ```java
 @Slf4j
@@ -623,13 +819,15 @@ public class BonusCalculationService {
 
     public Map<String, Map<String, BonusResultItem>> calculateBonusForAll(String period, BonusConfigRequest config) { … }
 
-    private Map<String, BonusResultItem> calculateBonusInternal(MonthlyReport report, BonusConfigRequest config) { … }
+    public Map<String, BonusResultItem> calculateBonusForReport(KpiReportData report, BonusConfigRequest config) { … }
 
-    private double calculateTotalDenumR1(MonthlyReport report) { … }
+    private Map<String, BonusResultItem> calculateBonusInternal(KpiReportData report, BonusConfigRequest config) { … }
 
-    private double calculateTotalDenumR2(MonthlyReport report) { … }
+    private double calculateTotalDenumR1(KpiReportData report) { … }
 
-    private IndicatorResult getIndicatorStat(MonthlyReport report, String indicatorId) { … }
+    private double calculateTotalDenumR2(KpiReportData report) { … }
+
+    private IndicatorResult getIndicatorStat(KpiReportData report, String indicatorId) { … }
 }
 ```
 
@@ -650,4 +848,4 @@ public class KyntusApiService {
 }
 ```
 ## Not included
-- omitted (budget): 40 files — see `[omitted]` in Structure
+- omitted (budget): 42 files — see `[omitted]` in Structure
