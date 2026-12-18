@@ -42,3 +42,8 @@ kyntus:
   php-api:
     base-url: ${KYNTUS_PHP_API_BASE_URL:https://bytel.kyntus.fr}
     sync-key: ${KYNTUS_PHP_API_SYNC_KEY:KYNTUS_SUPER_SECRET_SYNC_KEY_2026_!@#}
+
+# API d'intégration (consommée par K-Qualité). Clé optionnelle : vide = API ouverte.
+cq:
+  integration:
+    api-key: ${CQ_INTEGRATION_API_KEY:}

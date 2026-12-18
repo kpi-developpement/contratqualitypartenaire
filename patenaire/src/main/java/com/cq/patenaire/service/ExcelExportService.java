@@ -112,6 +112,14 @@ public class ExcelExportService {
     ) {}
 
     public byte[] generatePeriodExport(String period, BonusConfigRequest configRequest) throws IOException {
+        return generatePeriodExport(period, configRequest, null);
+    }
+
+    /**
+     * Export de la période ; si {@code partnerOnly} est renseigné (nom exact du partenaire),
+     * le classeur ne contient que ce partenaire (utilisé par l'API d'intégration).
+     */
+    public byte[] generatePeriodExport(String period, BonusConfigRequest configRequest, String partnerOnly) throws IOException {
         List<MonthlyReport> reports = repository.findByPeriod(period);
         if (reports == null || reports.isEmpty()) {
             throw new IllegalArgumentException("Aucune donnée trouvée pour la période " + period + ".");
@@ -122,6 +130,13 @@ public class ExcelExportService {
                 bonusCalculationService.calculateBonusForAll(period, effectiveConfig);
 
         List<PartnerRow> orderedRows = buildOrderedPartnerRows(reports, allBonuses);
+        boolean partnerScope = partnerOnly != null && !partnerOnly.isBlank();
+        if (partnerScope) {
+            orderedRows = orderedRows.stream().filter(r -> r.partner().equalsIgnoreCase(partnerOnly)).toList();
+            if (orderedRows.isEmpty()) {
+                throw new IllegalArgumentException("Aucune donnée pour le partenaire " + partnerOnly + " sur la période " + period + ".");
+            }
+        }
         String generatedAt = LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
 
         try (XSSFWorkbook workbook = new XSSFWorkbook();
@@ -129,7 +144,7 @@ public class ExcelExportService {
 
             StylePalette styles = new StylePalette(workbook);
 
-            buildSummarySheet(workbook, styles, period, generatedAt, orderedRows);
+            buildSummarySheet(workbook, styles, period, generatedAt, orderedRows, partnerScope);
             buildGroupedIndicatorSheet(
                     workbook, styles, "RACC - Rang 1 & 2",
                     "INDICATEURS RACC — RANG 1 & RANG 2 (NUM, DÉNUM, RÉSULTAT, BONUS, MALUS)",
@@ -157,14 +172,16 @@ public class ExcelExportService {
     // SHEET 1: SYNTHÈSE PARTENAIRES
     // =========================================================================
     private void buildSummarySheet(
-            XSSFWorkbook wb, StylePalette s, String period, String generatedAt, List<PartnerRow> rows
+            XSSFWorkbook wb, StylePalette s, String period, String generatedAt, List<PartnerRow> rows, boolean partnerScope
     ) {
         XSSFSheet sheet = wb.createSheet("Synthèse Partenaires");
         configureSheetBasics(sheet, true);
 
         int totalCols = 14;
         createTitleBanner(sheet, s, "CONTRAT QUALITÉ PARTENAIRE — SYNTHÈSE GLOBALE (" + period + ")",
-                "Export consolidé de tous les partenaires • Généré le " + generatedAt + " • " +
+                partnerScope
+                        ? "Export du partenaire " + rows.get(0).partner() + " • Généré le " + generatedAt
+                        : "Export consolidé de tous les partenaires • Généré le " + generatedAt + " • " +
                         rows.stream().filter(r -> !isGlobal(r.partner()) && !isUnknown(r.partner())).count() + " partenaires actifs",
                 totalCols);
 
@@ -754,7 +771,7 @@ public class ExcelExportService {
         };
     }
 
-    BonusConfigRequest ensureConfig(BonusConfigRequest req) {
+    public BonusConfigRequest ensureConfig(BonusConfigRequest req) {
         if (req != null && req.getTargets() != null && !req.getTargets().isEmpty()) {
             return req;
         }
